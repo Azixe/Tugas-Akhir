@@ -1,4 +1,73 @@
-# Manual checks — P-02 / P-03 / functional (v3.2 session 2026-09-21; P-02/P-03 re-check v3.4 2026-09-29)
+# Manual checks — P-02 / P-03 / functional
+
+**Current results: the full re-run of 2026-11-15 (section below).** The 2026-09-21 / 2026-09-29
+sessions further down are kept as history; they were measured on older builds and on Chrome 153.
+
+## Re-run 2026-11-15 — three-model build (extension 3.4), Chrome 157.0.8103.51
+
+> Machine: Windows 10, 12 logical cores, 32 GB. Procedure and raw entries:
+> `CHECKLIST_uji_ulang_2026-11.md`. Screenshots: `screenshots/2026-11/`. Model files unchanged
+> since 2026-09-29 (see `MODELS.md`). P-01 (latency) was not repeated; it stays the 2026-09-29
+> Chrome 153 run in `benchmark_browser_report.md`.
+
+### P-02 / P-03 — Chrome Task Manager, row "Extension: Phishing Detector (RF + XGBoost + CatBoost)"
+
+| Condition | Task Manager | ≈ MiB | CPU | Screenshot |
+|---|---:|---:|---:|---|
+| Idle after load (popup opened once, closed) | 38,384K | 37.5 | 0.0% | `a1_idle.png` |
+| After a legitimate scan with RF (YouTube, popup scan) | 90,368K | 88.3 | 2.5% | `a2_scan_legit_rf.png` |
+| Model switch RF → XGBoost (session init) | 134,684K | 131.5 | 29.6% | `a3_model_switch.png` |
+| Three sessions loaded (XGBoost → CatBoost → RF) | 113,792K | 111.1 | 24.0% | `a4_three_models.png` |
+| Legitimate scan with CatBoost (model selected, then scan) | 123,280K | 120.4 | 28.5% | `a5_scan_catboost.png` |
+| Blocked page open (separate "⚠ Blocked" process) | 93,220K | 91.0 | 1.3% | `a6_blocked_page.png` |
+
+- Against the Bab 3 targets: idle 37.5 MiB (< 50 MB, met), peak of the extension process
+  131.5 MiB (< 150 MB, met), highest CPU reading 29.6% (< 30%, met by 0.4 points).
+- The CPU readings are single Task Manager samples taken right after a model was selected in
+  the popup, so they catch part of the ONNX/WASM session initialisation; a sample taken at a
+  different moment can be lower or higher. The 2026-09-21 session read 49.3% for the same event.
+- 88.3 is 90,368 / 1,024 = 88.25 rounded half up.
+
+### Functional (black-box) cases — all 13 passed
+
+Safe test URL: `https://example.com/recovery-customer-login.php`. Scores were predicted
+beforehand from the deployed ONNX files through the extension feature path (RF 70.0%,
+XGBoost 100.0%, CatBoost 99.6%) and matched what the extension displayed.
+
+| Case | What was tested | Expected | Result | Screenshot |
+|---|---|---|---|---|
+| BB-01 | Automatic scan of a safe URL (RF, `https://www.example.com/`) | Page opens, no banner, no block | Pass | `bb01_safe.png` |
+| BB-02 | Warning banner in the 60–80% band (RF) | Orange banner, 70.0% | Pass | `bb02_banner.png` |
+| BB-03 | Banner buttons Details and Dismiss | Modal shows URL and score; banner disappears | Pass | `bb03_details.png` |
+| BB-04 | Trust Site from the banner | Domain whitelisted; no banner after reload | Pass | `bb04_trust_banner.png` |
+| BB-05 | Remove the domain from the whitelist in the popup | Banner appears again | Pass | — |
+| BB-06 | Block page above 80% (XGBoost) | Tab redirected; URL and 100.0% shown | Pass | `bb06_blocked.png` |
+| BB-07 | Go Back | Returns to the previous page | Pass | — |
+| BB-08 | Continue (one-time bypass) | First visit passes, next visit blocked again | Pass | `bb08_continue.png` |
+| BB-09 | Trust Site from the block page | Domain whitelisted; URL opens without a block | Pass | `bb09_trust_blocked.png` |
+| BB-10 | Static whitelist (XGBoost, same path on `github.com`) | No block, no banner | Pass | `bb10_static_whitelist.png` |
+| BB-11 | Manual popup scan with each model | RF SUSPICIOUS 70.0%; XGBoost PHISHING 100.0%; CatBoost PHISHING 99.6% | Pass | `bb11_popup_*.png` |
+| BB-12 | Model choice survives an extension reload | Popup still shows the last model | Pass | — |
+| BB-13 | Block page with CatBoost | Block page, 99.6% | Pass | `bb13_blocked_catboost.png` |
+
+- BB-10: the popup scan of the GitHub URL shows PHISHING 99.9% with XGBoost, while the page
+  itself is not blocked. The popup scan path does not consult the static whitelist (by design);
+  automatic navigation scanning does.
+- Service-worker Network tab during three site visits (`c1_network_sw.png`): three requests,
+  all to the extension's own files (`tfidf_data.json`, `phishing_catboost.onnx`,
+  `ort-wasm-simd.wasm`); no request to another host.
+- No live phishing URL was opened in this run.
+- After this run the extension code was hardened (2026-11-15): Trust Site handlers in
+  `content.js` now require a real user click, the details modal sets the URL as text, the
+  unused `scripting` permission and the Google Fonts link in `popup.html` were removed.
+  BB-03 (Details / Dismiss) and BB-04 (Trust Site from the banner) were repeated on the patched
+  build on 2026-11-15 and gave the same results as in the table above. The popup appearance
+  after the font change and Trust Site on the block page (BB-09, code unchanged) were not
+  re-checked.
+
+---
+
+# History — v3.2 session 2026-09-21; P-02/P-03 re-check v3.4 2026-09-29
 
 > Machine: Chrome 153 (Windows, 12 logical cores, 32 GB). The functional clicks and the original P-02/P-03 table were measured on **v3.2** (2026-09-21); P-01 was re-measured on **v3.4** (three models incl. CatBoost, 2026-09-29; previous P-01 re-measure was v3.3) and P-02/P-03 were re-checked on **v3.4** with all three sessions loaded.
 > Screenshots live in this folder.

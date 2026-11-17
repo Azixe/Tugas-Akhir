@@ -43,6 +43,24 @@ The static `WHITELIST` in `utils.js` covers popular domains. `Trust Site`
 adds a bare hostname to `chrome.storage.local`; there is no expiry or
 review UI beyond the popup list.
 
+## 6. The warning banner lives in the page's DOM
+
+`content.js` injects the 60–80% banner into the visited page, so the page's own
+script can hide or remove it. Since 2026-11-15 the two Trust Site handlers require
+`event.isTrusted`, so a page can no longer whitelist itself by dispatching a
+synthetic click; it can still remove the banner. A closed shadow root would not
+stop removal either. The block page (>80%) is an extension page and is not
+affected.
+
+## 7. `web_accessible_resources` is wider than needed
+
+`blocked.html`, the model files and the JSON files are web-accessible for
+`<all_urls>`. The service worker and extension pages can read their own files
+without that entry, so it mainly lets any site detect the extension and frame
+`blocked.html` (clickjacking surface for Trust Site / Continue). Narrowing or
+removing the entry needs a manual re-test of the redirect to `blocked.html`,
+`bench.html` and the popup; not done yet.
+
 ## Verification
 
 - `node --test tests/extension_navigation.test.mjs` (9 tests, stubbed Chrome)

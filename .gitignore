@@ -23,6 +23,9 @@ ablation_char_results/*.pkl
 ablation_smoke*/
 external_500/raw/
 external_500/frozen/phishtank_domains.csv
+analyze_thesis_figures.py
+browser_bench/manual_findings.md
+
 
 # Personal learning documentation (local only)
 documentation/

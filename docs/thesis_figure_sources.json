@@ -1,0 +1,66 @@
+{
+  "generated": "2026-11-15T12:25:21+00:00",
+  "package": {
+    "files": 22,
+    "bytes_on_disk": 25436743,
+    "bytes_zip_deflate6": 6506113
+  },
+  "free_hosting": {
+    "phishing": {
+      "free_hosting": 2740,
+      "total": 104438,
+      "share": 0.026235661349317298
+    },
+    "legitimate": {
+      "free_hosting": 7306,
+      "total": 345738,
+      "share": 0.021131608327693223
+    }
+  },
+  "free_hosting_suffixes": [
+    "pages.dev",
+    "web.app",
+    "netlify.app",
+    "vercel.app",
+    "weebly.com",
+    "weeblysite.com",
+    "wixsite.com",
+    "wixstudio.com",
+    "framer.app",
+    "r2.dev",
+    "dweb.link",
+    "webcindario.com",
+    "blogspot.com",
+    "github.io",
+    "glitch.me",
+    "repl.co",
+    "firebaseapp.com",
+    "herokuapp.com",
+    "000webhostapp.com",
+    "canva.site",
+    "notion.site",
+    "sharepoint.com",
+    "forms.gle",
+    "sites.google.com"
+  ],
+  "pkl_onnx_agreement": {
+    "RF": {
+      "agree": 89999,
+      "total": 90036,
+      "differ": 37
+    },
+    "XGB": {
+      "agree": 89888,
+      "total": 90036,
+      "differ": 148
+    }
+  },
+  "train_seconds": {
+    "rf_under": 18.8,
+    "rf_full": 39.0,
+    "xgb_under": 126.0,
+    "xgb_full": 236.0,
+    "cb_full_300iter": 72.7
+  },
+  "sampling_commit": "1c88cd2"
+}

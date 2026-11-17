@@ -7,8 +7,7 @@
     "activeTab",
     "tabs",
     "storage",
-    "webNavigation",
-    "scripting"
+    "webNavigation"
   ],
   "background": {
     "service_worker": "background.js"

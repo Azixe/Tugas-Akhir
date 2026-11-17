@@ -46,8 +46,11 @@ function showBanner(conf, url) {
         setTimeout(() => { banner.remove(); document.body.style.marginTop = ''; }, 300);
     };
     
-    // Trust site - add to whitelist
-    document.getElementById('pw-trust').onclick = () => {
+    // Trust site - add to whitelist. The banner lives in the page's DOM, so the
+    // page's own script can dispatch a click on this button; only a real user
+    // gesture (isTrusted) may whitelist the site.
+    document.getElementById('pw-trust').onclick = (e) => {
+        if (!e.isTrusted) return;
         chrome.runtime.sendMessage({ action: 'addWhitelist', domain }, (response) => {
             if (response?.success) {
                 banner.style.background = 'linear-gradient(90deg,#27ae60,#2ecc71)';
@@ -93,7 +96,7 @@ function showModal(conf, url, domain) {
             <div class="header"><h3>⚠️ Security Warning</h3><button class="close" id="pm-close">&times;</button></div>
             <div class="body">
                 <div><b>Risk Level</b><div class="bar"><div class="fill"></div></div><span style="color:#e74c3c;font-size:13px">${conf.toFixed(1)}% Phishing Probability</span></div>
-                <div class="url"><b>URL:</b> ${url}</div>
+                <div class="url"><b>URL:</b> <span id="pm-url"></span></div>
             </div>
             <div class="footer">
                 <button class="btn leave" id="pm-leave">Leave</button>
@@ -103,13 +106,16 @@ function showModal(conf, url, domain) {
         </div>
     `;
     document.body.appendChild(modal);
-    
+    // Set as text, not markup: the URL is attacker-controlled input.
+    document.getElementById('pm-url').textContent = url;
+
     const closeModal = () => modal.remove();
     document.getElementById('pm-overlay').onclick = closeModal;
     document.getElementById('pm-close').onclick = closeModal;
     document.getElementById('pm-stay').onclick = closeModal;
     document.getElementById('pm-leave').onclick = () => location.href = 'https://google.com';
-    document.getElementById('pm-trust').onclick = () => {
+    document.getElementById('pm-trust').onclick = (e) => {
+        if (!e.isTrusted) return;   // same rule as the banner button
         chrome.runtime.sendMessage({ action: 'addWhitelist', domain }, (response) => {
             if (response?.success) {
                 closeModal();
