@@ -82,7 +82,6 @@ Tugas Akhir/
 ├── ml_pipelines.py                # Pipeline RF dan XGBoost dengan hyperparameter tetap
 │
 ├── ── PELATIHAN & EKSPOR ──
-├── hybrid/train_hybrid_model_v2.py  # Pelatih RF generasi awal (split sendiri, bukan protokol bersama)
 ├── hybrid/test_hybrid.py          # Uji interaktif sebuah model RF (.pkl)
 ├── Xgboost/                       # Pencarian hyperparameter XGBoost di Colab (+ artefak Colab lama)
 ├── Catboost/                      # Pelatihan CatBoost, perbaikan keluaran ONNX, verifikasi ONNX
@@ -95,6 +94,7 @@ Tugas Akhir/
 ├── benchmark_deployed_latency.py  # Latensi model yang di-deploy (Python)
 ├── benchmark_memory.py            # Memori dan latensi
 ├── benchmark_browser.py           # Membandingkan hasil bench.html dengan Python
+├── monitor_extension.py           # CPU dan memori proses ekstensi dari waktu ke waktu (grafik diam → scan → diam)
 ├── benchmark_ablation.py          # Ablasi fitur: skema, www., kelompok fitur, n-gram karakter
 │
 ├── ── ANALISIS ──
@@ -119,7 +119,6 @@ Tugas Akhir/
 ├── docs/                          # Laporan PKL vs ONNX, catatan keterbatasan ekstensi, figures/
 │
 ├── tests/                         # Uji paritas fitur (pytest) dan navigasi ekstensi (node --test)
-├── legacy/                        # Skrip generasi awal, disimpan sebagai arsip (lihat legacy/README.md)
 ├── MODELS.md                      # Catatan resmi model yang di-deploy: ukuran dan SHA-256
 ├── URL dataset.csv                # Dataset (Mendeley 2024, 450.176 baris setelah dibersihkan)
 └── README.md                      # Dokumen ini

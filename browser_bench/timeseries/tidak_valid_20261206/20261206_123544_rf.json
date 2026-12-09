@@ -1,0 +1,81 @@
+{
+  "model": "rf",
+  "started": "2026-12-06T12:35:44",
+  "interval_s": 0.5,
+  "duration_s": 130,
+  "machine": {
+    "os": "Windows 10 build 19045",
+    "logical_cores": 12,
+    "ram_gib": 31.9,
+    "cpu": "AMD Ryzen 5 2600 Six-Core Processor",
+    "chrome_version": "158.0.8127.108"
+  },
+  "events": [
+    {
+      "t": 20.01,
+      "label": "URL aman",
+      "url": "https://www.example.com/"
+    },
+    {
+      "t": 50.0,
+      "label": "URL uji",
+      "url": "https://example.com/recovery-customer-login.php"
+    },
+    {
+      "t": 80.02,
+      "label": "URL uji lagi",
+      "url": "https://example.com/recovery-customer-login.php"
+    },
+    {
+      "t": 114.0,
+      "label": "proses baru",
+      "url": null
+    }
+  ],
+  "phases": [
+    {
+      "phase": "diam (sebelum)",
+      "from_s": 0,
+      "to_s": 20.01,
+      "samples": 41,
+      "mem_mean_mib": 31.6,
+      "mem_max_mib": 31.7,
+      "mem_end_mib": 30.1,
+      "cpu_mean_pct": 0.2,
+      "cpu_max_pct": 6.2
+    },
+    {
+      "phase": "URL aman",
+      "from_s": 20.01,
+      "to_s": 50.0,
+      "samples": 59,
+      "mem_mean_mib": 78.1,
+      "mem_max_mib": 81.7,
+      "mem_end_mib": 76.9,
+      "cpu_mean_pct": 2.1,
+      "cpu_max_pct": 93.8
+    },
+    {
+      "phase": "URL uji",
+      "from_s": 50.0,
+      "to_s": 80.02,
+      "samples": 61,
+      "mem_mean_mib": 77.5,
+      "mem_max_mib": 77.5,
+      "mem_end_mib": 77.5,
+      "cpu_mean_pct": 0.0,
+      "cpu_max_pct": 0.0
+    },
+    {
+      "phase": "URL uji lagi",
+      "from_s": 80.02,
+      "to_s": 130,
+      "samples": 92,
+      "mem_mean_mib": 79.5,
+      "mem_max_mib": 85.6,
+      "mem_end_mib": 81.7,
+      "cpu_mean_pct": 1.1,
+      "cpu_max_pct": 50.0
+    }
+  ]
+}
