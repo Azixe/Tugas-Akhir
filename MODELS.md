@@ -37,7 +37,7 @@ Portability notes:
 
 | Artifact | Variant | Notes | Size | SHA-256 |
 |---|---|---|---|---|
-| `phishing_optimized.pkl` | RF — **undersampled** (Gen 3) | Output of `hybrid/train_hybrid_model_v2.py` (default). Apr 12 2026 | 4.2 MB | `87250b42c266c8c63a3ea0ca9911479df0445cce026189a75a44276fa9da9e11` |
+| `phishing_optimized.pkl` | RF — **undersampled** (Gen 3) | Output of `hybrid/train_hybrid_model_v2.py` (default; script removed 2026-12-05, in git history). Apr 12 2026 | 4.2 MB | `87250b42c266c8c63a3ea0ca9911479df0445cce026189a75a44276fa9da9e11` |
 | `phishing_rf3.onnx` | ONNX of the undersampled RF | Exported Apr 12 2026 from `phishing_optimized.pkl`. Pairs with root `tfidf_data.json` | 670 KB | `4313d8bfd93882d2bfb86715948103974b102a829f851fc970a7be6a22f056ed` |
 | `phishing_rf1.onnx` | RF — older generation | Pre-undersampling generation (same size class as deployed model) | 901 KB | `53cc8400650da07c2742ff0ce7fb441224daa22d06d7a5f66fbe14cebf24fc18` |
 | `phishing_rf2.onnx` | RF — older generation | Same generation as rf1 | 901 KB | `c41951ea7c0849cf74dcf32958752fcfa62182b9c9e4273bf7ffc272560c06b8` |
@@ -89,12 +89,12 @@ python export_to_web.py --model new_run/rf_full.pkl --outdir new_run --onnx-name
 python export_xgb_onnx.py --pkl new_run/xgb_full.pkl --outdir new_run
 ```
 
-`hybrid/train_hybrid_model_v2.py` is the older RF trainer: it splits the data itself (unstratified) and undersamples by default, so it does not reproduce the deployed RF or the common test set. The Colab scripts in `Xgboost/` produced the hyperparameter search behind `ml_pipelines.BEST_XGB_PARAMS` and the older undersampled artifacts listed above.
+`hybrid/train_hybrid_model_v2.py` was the older RF trainer (removed 2026-12-05; last present at commit `eb59418`): it split the data itself (unstratified) and undersampled by default, so it did not reproduce the deployed RF or the common test set. The Colab scripts in `Xgboost/` produced the hyperparameter search behind `ml_pipelines.BEST_XGB_PARAMS` and the older undersampled artifacts listed above.
 
 ## Notes & policy
 
 - **Lost artifact:** the original non-undersampled RF `.pkl` was overwritten in April 2026; only `phishingdetectorExt/phishing_rf.onnx` survives. Training/export scripts now require explicit `--out` / `--outdir` so variants cannot clobber each other.
 - **Empty-token quirk:** exported TF-IDF vocabularies contain `''` as a term (the training tokenizer keeps empty strings); the JS/benchmark emulation filters empty tokens (`features.build_tfidf_vector`). This is intentional — keep it when comparing pkl vs ONNX.
-- **RF seed:** `ml_pipelines.RF_HPARAMS` and `hybrid/train_hybrid_model_v2.py` set `random_state` since 2026-10-13. The deployed RF and every RF pickle before that date were fitted without a seed, so retraining reproduces their metrics closely but not their SHA-256.
+- **RF seed:** `ml_pipelines.RF_HPARAMS` sets `random_state` since 2026-10-13. The deployed RF and every RF pickle before that date were fitted without a seed, so retraining reproduces their metrics closely but not their SHA-256.
 - **Git tracking:** XGBoost and CatBoost binaries are tracked in git, and so is the deployed `phishingdetectorExt/phishing_rf.onnx` (since 2026-10-13, so a fresh clone can run the default model). Other RF binaries stay ignored via `.gitignore` (`phishing_rf*.onnx`, `*.pkl`, …). Provenance is tracked here by SHA-256. If the repo grows, consider `git rm --cached` for the XGB binaries and rely on this manifest + local/Drive copies.
 - **Python:** local runs use Anaconda Python 3.10 (`numpy 1.23.5`, `sklearn 1.2.1`). The XGB pkls were saved under NumPy 2.x on Colab and will **not** load locally until re-saved with `numpy<2`.

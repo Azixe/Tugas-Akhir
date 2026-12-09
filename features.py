@@ -102,57 +102,46 @@ class StructuralFeatureExtractor(BaseEstimator, TransformerMixin):
         # getattr: extractors pickled before the switches existed lack them.
         strip_scheme = getattr(self, 'strip_scheme', False)
         strip_www = getattr(self, 'strip_www', False)
-        features = []
-        for url in X:
-            s_url = normalize_url(url, strip_scheme, strip_www)
+        # float64 here; the ONNX path (structural_features) casts to float32.
+        return np.array([_structural_row(url, strip_scheme, strip_www) for url in X])
 
-            length = len(s_url)
-            dot_count = s_url.count('.')
-            slash_count = s_url.count('/')
-            dash_count = s_url.count('-')
-            at_count = s_url.count('@')
 
-            digit_count = sum(c.isdigit() for c in s_url)
-            digit_ratio = digit_count / length if length > 0 else 0
-
-            entropy = shannon_entropy(s_url)
-
-            is_common_tld = 0
-            for tld in COMMON_TLDS:
-                if s_url.endswith(tld) or s_url.endswith(tld + '/'):
-                    is_common_tld = 1
-                    break
-
-            clean = s_url.replace("https://", "").replace("http://", "").split('/')[0]
-            subdomain_level = clean.count('.')
-
-            features.append([length, dot_count, slash_count, dash_count, at_count,
-                             digit_ratio, entropy, is_common_tld, subdomain_level])
-
-        return np.array(features)
+def _structural_row(url, strip_scheme=False, strip_www=False):
+    """The 9 structural features of one URL, in the order of utils.js `structural()`."""
+    s = normalize_url(url, strip_scheme, strip_www)
+    length = len(s)
+    host = s.replace("https://", "").replace("http://", "").split('/')[0]
+    is_common_tld = any(s.endswith(tld) or s.endswith(tld + '/') for tld in COMMON_TLDS)
+    return [
+        length,
+        s.count('.'),
+        s.count('/'),
+        s.count('-'),
+        s.count('@'),
+        sum(c.isdigit() for c in s) / length if length > 0 else 0,
+        shannon_entropy(s),
+        int(is_common_tld),
+        host.count('.'),        # subdomain level
+    ]
 
 
 def make_tokens(f):
     """URL tokenizer used by TfidfVectorizer during training.
 
-    Split on '/', '-', '.'; deduplicate; drop 'com' and 'www'.
+    Split on '/', then '-', then '.'; deduplicate; drop 'com' and 'www'.
     NOTE: intentionally keeps empty strings (the historical vocabulary
     contains '' as a term). The inference-side emulation in
     ``build_tfidf_vector`` filters them, matching utils.js.
     """
-    tokens_by_slash = str(f).encode('utf-8').decode('utf-8').split('/')
-    total_tokens = []
-    for i in tokens_by_slash:
-        tokens = str(i).split('-')
-        tokens_dot = []
-        for j in range(0, len(tokens)):
-            temp_tokens = str(tokens[j]).split('.')
-            tokens_dot = tokens_dot + temp_tokens
-        total_tokens = total_tokens + tokens + tokens_dot
-    total_tokens = list(set(total_tokens))
-    if 'com' in total_tokens: total_tokens.remove('com')
-    if 'www' in total_tokens: total_tokens.remove('www')
-    return total_tokens
+    tokens = set()
+    for part in str(f).split('/'):
+        pieces = part.split('-')
+        tokens.update(pieces)
+        for piece in pieces:
+            tokens.update(piece.split('.'))
+    tokens.discard('com')
+    tokens.discard('www')
+    return list(tokens)
 
 
 class UrlTokenizer:
@@ -242,27 +231,7 @@ def build_tfidf_vector(url, tfidf_data):
 
 def structural_features(url, strip_scheme=False, strip_www=False):
     """9 structural features as a float32 array (matches JS)."""
-    s = normalize_url(url, strip_scheme, strip_www)
-    length = len(s)
-    clean = s.replace("https://", "").replace("http://", "").split('/')[0]
-
-    is_common_tld = 0
-    for tld in COMMON_TLDS:
-        if s.endswith(tld) or s.endswith(tld + '/'):
-            is_common_tld = 1
-            break
-
-    return np.array([
-        length,
-        s.count('.'),
-        s.count('/'),
-        s.count('-'),
-        s.count('@'),
-        sum(c.isdigit() for c in s) / length if length > 0 else 0,
-        shannon_entropy(s),
-        is_common_tld,
-        clean.count('.'),
-    ], dtype=np.float32)
+    return np.array(_structural_row(url, strip_scheme, strip_www), dtype=np.float32)
 
 
 def extract_features_onnx(urls, tfidf_data):

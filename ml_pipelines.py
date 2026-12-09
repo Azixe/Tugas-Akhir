@@ -1,7 +1,7 @@
 """Model pipelines for the sampling study (fixed hyperparameters).
 
-- RF: Gen-3 architecture (``RF_HPARAMS``), same as
-  ``hybrid/train_hybrid_model_v2.py``.
+- RF: Gen-3 architecture (``RF_HPARAMS``), taken over from the first RF
+  trainer (``hybrid/train_hybrid_model_v2.py``, removed 2026-12-05; in git history).
 - XGB: the same stage order as the Colab pipeline
   (``Xgboost/train_xgb_colab.py``) but with the hyperparameters found by the
   Colab search (``BEST_XGB_PARAMS`` / ``IMPORTANCE_PARAMS``). Keeping them
@@ -27,7 +27,7 @@ from features import StructuralFeatureExtractor, UrlText, UrlTokenizer, make_tok
 
 SEED = 42
 
-# Gen-3 RF hyperparameters (hybrid/train_hybrid_model_v2.py)
+# Gen-3 RF hyperparameters (depth/leaf caps keep the ONNX file small)
 RF_HPARAMS = dict(
     n_estimators=100,
     n_jobs=-1,

@@ -1,7 +1,8 @@
 """How much does the TF-IDF vocabulary size matter? Random Forest at several sizes.
 
 The deployed models use a 1,500-term word-level TF-IDF vocabulary. The only recorded reason is a
-comment in ``hybrid/train_hybrid_model_v2.py`` ("Size optimization: 5000 -> 1500 TF-IDF tokens").
+comment in the first RF trainer (``hybrid/train_hybrid_model_v2.py``, now in git history only):
+"Size optimization: 5000 -> 1500 TF-IDF tokens".
 This script measures the trade-off instead of asserting it: for each vocabulary size it trains the
 Random Forest with the fixed hyperparameters of ``ml_pipelines`` (seeded since 2026-10-13), scores
 the common test set, and exports the model to ONNX exactly as ``export_to_web.py`` does, to record
