@@ -1,13 +1,16 @@
 // === BACKGROUND SERVICE WORKER ===
 importScripts('utils.js', 'libs/ort.min.js');
 
-// Model state
-let currentModel = 'rf';  // 'rf', 'xgb' or 'catboost'
-let models = {
-    rf:  { session: null, tfidfData: null, ready: false, initPromise: null },
-    xgb: { session: null, tfidfData: null, prepData: null, ready: false, initPromise: null },
-    catboost: { session: null, tfidfData: null, ready: false, initPromise: null }
+// Files per model. CatBoost uses the same raw features as RF (word TF-IDF + structural).
+const MODEL_FILES = {
+    rf:       { onnx: 'phishing_rf.onnx',       tfidf: 'tfidf_data.json' },
+    xgb:      { onnx: 'phishing_xgb.onnx',      tfidf: 'tfidf_data_xgb.json', prep: 'xgb_preprocessing.json' },
+    catboost: { onnx: 'phishing_catboost.onnx', tfidf: 'tfidf_data.json' },
 };
+
+// Model state, filled in by initModel on first use
+let currentModel = 'rf';  // 'rf', 'xgb' or 'catboost'
+const models = { rf: {}, xgb: {}, catboost: {} };
 
 // Load saved model preference
 chrome.storage.local.get('selectedModel', ({ selectedModel }) => {
@@ -26,37 +29,16 @@ async function initModel(modelType) {
             ort.env.wasm.wasmPaths = chrome.runtime.getURL('libs/');
             ort.env.wasm.numThreads = 1;
 
-            if (modelType === 'rf') {
-                const [tRes, mRes] = await Promise.all([
-                    fetch(chrome.runtime.getURL('tfidf_data.json')),
-                    fetch(chrome.runtime.getURL('phishing_rf.onnx'))
-                ]);
-                m.tfidfData = await tRes.json();
-                m.session = await ort.InferenceSession.create(await mRes.arrayBuffer(), {
-                    executionProviders: ['wasm']
-                });
-            } else if (modelType === 'xgb') {
-                const [tRes, mRes, pRes] = await Promise.all([
-                    fetch(chrome.runtime.getURL('tfidf_data_xgb.json')),
-                    fetch(chrome.runtime.getURL('phishing_xgb.onnx')),
-                    fetch(chrome.runtime.getURL('xgb_preprocessing.json'))
-                ]);
-                m.tfidfData = await tRes.json();
-                m.session = await ort.InferenceSession.create(await mRes.arrayBuffer(), {
-                    executionProviders: ['wasm']
-                });
-                m.prepData = await pRes.json();
-            } else {
-                // CatBoost uses the same raw features as RF (word TF-IDF + structural)
-                const [tRes, mRes] = await Promise.all([
-                    fetch(chrome.runtime.getURL('tfidf_data.json')),
-                    fetch(chrome.runtime.getURL('phishing_catboost.onnx'))
-                ]);
-                m.tfidfData = await tRes.json();
-                m.session = await ort.InferenceSession.create(await mRes.arrayBuffer(), {
-                    executionProviders: ['wasm']
-                });
-            }
+            const files = MODEL_FILES[modelType];
+            const load = name => fetch(chrome.runtime.getURL(name));
+            const [tRes, mRes, pRes] = await Promise.all([
+                load(files.tfidf), load(files.onnx), files.prep ? load(files.prep) : null
+            ]);
+            m.tfidfData = await tRes.json();
+            m.session = await ort.InferenceSession.create(await mRes.arrayBuffer(), {
+                executionProviders: ['wasm']
+            });
+            if (pRes) m.prepData = await pRes.json();   // XGBoost: scaler, selection, PCA
 
             m.ready = true;
             console.log(`[BG] ${modelType.toUpperCase()} model ready`);

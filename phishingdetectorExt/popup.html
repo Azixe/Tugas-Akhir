@@ -4,326 +4,52 @@
     <meta charset="UTF-8">
     <title>Phishing Detector</title>
     <style>
-        :root {
-            --bg-primary: #0f0f1a;
-            --bg-secondary: #1a1a2e;
-            --bg-card: rgba(255,255,255,0.05);
-            --bg-card-hover: rgba(255,255,255,0.08);
-            --text-primary: #e8e8f0;
-            --text-secondary: #8888a4;
-            --text-muted: #55556a;
-            --accent: #667eea;
-            --accent-glow: rgba(102,126,234,0.3);
-            --gradient-primary: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            --gradient-safe: linear-gradient(135deg, #00c853 0%, #009624 100%);
-            --gradient-warn: linear-gradient(135deg, #ff9100 0%, #ff6d00 100%);
-            --gradient-danger: linear-gradient(135deg, #ff1744 0%, #d50000 100%);
-            --border: rgba(255,255,255,0.08);
-            --radius: 10px;
-        }
-
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-
-        body {
-            width: 340px;
-            font-family: 'Inter', system-ui, sans-serif;
-            background: var(--bg-primary);
-            color: var(--text-primary);
-            padding: 16px;
-            min-height: 200px;
-        }
-
-        /* Header */
-        .header-row {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 14px;
-        }
-        .header-row h3 {
-            font-size: 15px;
-            font-weight: 700;
-            background: var(--gradient-primary);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            letter-spacing: -0.3px;
-        }
-        .model-select {
-            padding: 5px 10px;
-            border: 1px solid var(--border);
-            border-radius: 6px;
-            font-size: 10px;
-            font-weight: 600;
-            font-family: 'Inter', system-ui, sans-serif;
-            background: var(--bg-secondary);
-            color: var(--text-primary);
-            cursor: pointer;
-            transition: all 0.2s;
-            outline: none;
-        }
-        .model-select:hover, .model-select:focus {
-            border-color: var(--accent);
-            box-shadow: 0 0 0 2px var(--accent-glow);
-        }
-        .model-select option {
-            background: var(--bg-secondary);
-            color: var(--text-primary);
-        }
-
-        /* Tabs */
-        .tabs {
-            display: flex;
-            gap: 4px;
-            margin-bottom: 12px;
-            background: var(--bg-card);
-            border-radius: var(--radius);
-            padding: 3px;
-        }
-        .tab {
-            flex: 1;
-            padding: 8px;
-            border: none;
-            background: transparent;
-            border-radius: 8px;
-            cursor: pointer;
-            font-size: 11px;
-            font-weight: 600;
-            font-family: 'Inter', system-ui, sans-serif;
-            color: var(--text-secondary);
-            transition: all 0.2s;
-        }
-        .tab:hover { color: var(--text-primary); background: var(--bg-card-hover); }
-        .tab.active {
-            background: var(--gradient-primary);
-            color: #fff;
-            box-shadow: 0 2px 8px var(--accent-glow);
-        }
-
-        /* Panels */
-        .panel { display: none; }
-        .panel.active { display: block; animation: fadeIn 0.2s ease; }
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
-
-        /* URL Display */
-        #url-display {
-            font-size: 10px;
-            color: var(--text-muted);
-            word-break: break-all;
-            margin-bottom: 12px;
-            padding: 8px 10px;
-            background: var(--bg-card);
-            border-radius: 8px;
-            border: 1px solid var(--border);
-            line-height: 1.4;
-            max-height: 48px;
-            overflow: hidden;
-        }
-
-        /* Buttons */
-        .btn-scan {
-            width: 100%;
-            padding: 11px;
-            cursor: pointer;
-            background: var(--gradient-primary);
-            color: #fff;
-            border: none;
-            border-radius: var(--radius);
-            font-weight: 600;
-            font-size: 12px;
-            font-family: 'Inter', system-ui, sans-serif;
-            transition: all 0.25s;
-            letter-spacing: 0.2px;
-        }
-        .btn-scan:hover:not(:disabled) {
-            transform: translateY(-1px);
-            box-shadow: 0 6px 20px var(--accent-glow);
-        }
-        .btn-scan:active:not(:disabled) { transform: translateY(0); }
-        .btn-scan:disabled {
-            background: var(--bg-card);
-            color: var(--text-muted);
-            cursor: not-allowed;
-            box-shadow: none;
-        }
-
-        /* Status */
-        #status {
-            margin-top: 8px;
-            font-size: 11px;
-            color: var(--text-secondary);
-            text-align: center;
-            min-height: 16px;
-        }
-
-        /* Result Box */
-        .result-box {
-            margin-top: 12px;
-            padding: 16px;
-            border-radius: var(--radius);
-            text-align: center;
-            display: none;
-            animation: slideUp 0.3s ease;
-            border: 1px solid var(--border);
-        }
-        @keyframes slideUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-
-        .result-box .verdict-icon { font-size: 28px; margin-bottom: 6px; }
-        .result-box h2 { font-size: 15px; font-weight: 700; margin-bottom: 4px; }
-        .result-box .conf-text { font-size: 11px; opacity: 0.85; }
-        .result-box .model-tag { font-size: 9px; color: var(--text-muted); margin-top: 6px; letter-spacing: 0.3px; }
-
-        .safe {
-            background: rgba(0,200,83,0.08);
-            border-color: rgba(0,200,83,0.2);
-            color: #66ffa6;
-        }
-        .warning {
-            background: rgba(255,145,0,0.08);
-            border-color: rgba(255,145,0,0.2);
-            color: #ffcc80;
-        }
-        .danger {
-            background: rgba(255,23,68,0.08);
-            border-color: rgba(255,23,68,0.2);
-            color: #ff8a80;
-        }
-
-        /* Whitelist */
-        .whitelist-container {
-            background: var(--bg-card);
-            border: 1px solid var(--border);
-            border-radius: var(--radius);
-            max-height: 200px;
-            overflow-y: auto;
-        }
-        .whitelist-container::-webkit-scrollbar { width: 4px; }
-        .whitelist-container::-webkit-scrollbar-thumb { background: var(--text-muted); border-radius: 2px; }
-
-        .wl-item {
-            display: flex;
-            align-items: center;
-            padding: 9px 12px;
-            border-bottom: 1px solid var(--border);
-            font-size: 11px;
-            transition: background 0.15s;
-        }
-        .wl-item:hover { background: var(--bg-card-hover); }
-        .wl-item:last-child { border: none; }
-        .wl-item span { flex: 1; word-break: break-all; color: var(--text-primary); }
-        .wl-item .del {
-            background: rgba(255,23,68,0.15);
-            color: #ff5252;
-            border: none;
-            width: 22px;
-            height: 22px;
-            border-radius: 5px;
-            cursor: pointer;
-            font-size: 13px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            transition: all 0.15s;
-        }
-        .wl-item .del:hover { background: rgba(255,23,68,0.3); transform: scale(1.05); }
-
-        .add-form {
-            display: flex;
-            gap: 6px;
-            margin-top: 10px;
-        }
-        .add-form input {
-            flex: 1;
-            padding: 9px 10px;
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            font-size: 11px;
-            font-family: 'Inter', system-ui, sans-serif;
-            background: var(--bg-card);
-            color: var(--text-primary);
-            outline: none;
-            transition: border-color 0.2s;
-        }
-        .add-form input:focus { border-color: var(--accent); }
-        .add-form input::placeholder { color: var(--text-muted); }
-
-        .btn-sm {
-            padding: 9px 16px;
-            border: none;
-            border-radius: 8px;
-            font-size: 11px;
-            font-weight: 600;
-            font-family: 'Inter', system-ui, sans-serif;
-            cursor: pointer;
-            transition: all 0.2s;
-            white-space: nowrap;
-        }
-        .btn-add { background: var(--gradient-primary); color: #fff; }
-        .btn-add:hover { box-shadow: 0 4px 12px var(--accent-glow); }
-
-        .btn-current {
-            width: 100%;
-            margin-top: 8px;
-            padding: 9px;
-            border: 1px solid rgba(0,200,83,0.3);
-            border-radius: 8px;
-            background: rgba(0,200,83,0.1);
-            color: #66ffa6;
-            font-size: 11px;
-            font-weight: 600;
-            font-family: 'Inter', system-ui, sans-serif;
-            cursor: pointer;
-            transition: all 0.2s;
-        }
-        .btn-current:hover { background: rgba(0,200,83,0.2); }
-
-        .empty {
-            text-align: center;
-            padding: 24px;
-            color: var(--text-muted);
-            font-size: 11px;
-        }
+        body { width: 300px; margin: 0; padding: 12px; font: 13px system-ui, sans-serif; }
+        h3 { margin: 0 0 8px; font-size: 15px; }
+        select, input, button { font: inherit; }
+        #url { margin: 8px 0; font-size: 11px; color: #555; word-break: break-all; }
+        #btn-scan { width: 100%; padding: 6px; }
+        #status { min-height: 16px; margin-top: 6px; color: #555; }
+        #result { display: none; margin-top: 8px; padding: 8px; border: 1px solid; text-align: center; }
+        .safe { color: #1b5e20; }
+        .warning { color: #e65100; }
+        .danger { color: #b71c1c; }
+        details { margin-top: 12px; }
+        ul { list-style: none; margin: 6px 0; padding: 0; max-height: 120px; overflow-y: auto; }
+        li { display: flex; justify-content: space-between; padding: 2px 0; word-break: break-all; }
+        .row { display: flex; gap: 4px; margin-bottom: 4px; }
+        .row input { flex: 1; }
     </style>
 </head>
 <body>
-    <div class="header-row">
-        <h3>Phishing Detector</h3>
-        <select id="model-select" class="model-select">
+    <h3>Phishing Detector</h3>
+    <label>Model:
+        <select id="model">
             <option value="rf">Random Forest</option>
             <option value="xgb">XGBoost</option>
             <option value="catboost">CatBoost</option>
         </select>
+    </label>
+
+    <div id="url">-</div>
+    <button id="btn-scan" disabled>Scan Current Tab</button>
+    <div id="status"></div>
+    <div id="result">
+        <b id="verdict"></b>
+        <div id="risk"></div>
+        <small id="info"></small>
     </div>
-    
-    <div class="tabs">
-        <button class="tab active" data-tab="scan">Scan</button>
-        <button class="tab" data-tab="whitelist">Whitelist</button>
-    </div>
-    
-    <!-- Scan Panel -->
-    <div id="panel-scan" class="panel active">
-        <div id="url-display">Waiting...</div>
-        <button class="btn-scan" id="btn-scan" disabled>Scan Current Tab</button>
-        <div id="status"></div>
-        <div id="result" class="result-box">
-            <div class="verdict-icon" id="verdict-icon"></div>
-            <h2 id="verdict"></h2>
-            <div class="conf-text" id="confidence"></div>
-            <div class="model-tag" id="model-tag"></div>
+
+    <details>
+        <summary>Whitelist</summary>
+        <ul id="wl-list"></ul>
+        <div class="row">
+            <input id="wl-input" placeholder="example.com">
+            <button id="btn-add">Add</button>
         </div>
-    </div>
-    
-    <!-- Whitelist Panel -->
-    <div id="panel-whitelist" class="panel">
-        <div class="whitelist-container" id="wl-list">
-            <div class="empty">Loading...</div>
-        </div>
-        <div class="add-form">
-            <input type="text" id="wl-input" placeholder="Add domain (e.g. example.com)">
-            <button class="btn-sm btn-add" id="btn-add">Add</button>
-        </div>
-        <button class="btn-current" id="btn-add-current">+ Add Current Site</button>
-    </div>
-    
+        <button id="btn-add-current">Add Current Site</button>
+    </details>
+
     <script src="utils.js"></script>
     <script src="popup.js"></script>
 </body>
