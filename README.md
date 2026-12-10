@@ -1,291 +1,321 @@
-# Deteksi URL Phishing Real-Time Berbasis Client-Side Browser Extension
-### Komparasi Kinerja Algoritma Random Forest, XGBoost, dan CatBoost via ONNX Runtime Web
+# Perancangan dan Evaluasi Ekstensi Browser Client-Side untuk Deteksi URL Phishing Berbasis Fitur Leksikal Menggunakan Random Forest, XGBoost, dan CatBoost
 
-> **Repositori Tugas Akhir**  
-> **Program Studi:** Informatika  
-> **NIM:** 2211102226  
+> **Repositori Tugas Akhir — Program Studi Sarjana Teknik Informatika, Universitas Telkom (Kampus Purwokerto)**  
+> **Penulis:** Maulana Ibrahim Tirtodiningrat (`2211102226`)
 
 ---
 
-## 📌 Ringkasan 
+## Ringkasan
 
-Pertahanan peramban konvensional (seperti *Google Safe Browsing* dan basis data tanda tangan antivirus) mengandalkan daftar hitam (*blacklist*) terpusat. Pendekatan ini memiliki *detection lag* rata-rata 4,5 hari, padahal situs phishing modern memiliki median masa hidup hanya sekitar 5,46 jam. Pendekatan berbasis *server-side* atau API eksternal juga menimbulkan risiko kebocoran privasi riwayat penjelajahan dan latensi jaringan.
+Mekanisme pertahanan peramban konvensional berbasis daftar hitam (*blacklist*), seperti *Google Safe Browsing*, memiliki keterlambatan deteksi rata-rata 4,5 hari, sedangkan situs *phishing* modern memiliki median masa aktif hanya sekitar 5,46 jam. Sebaliknya, deteksi berbasis *server* eksternal menimbulkan latensi jaringan dan mengharuskan pengiriman riwayat URL pengguna ke pihak ketiga.
 
-Penelitian ini merancang dan mengimplementasikan **ekstensi Google Chrome mandiri (*standalone*)** yang melakukan inferensi Machine Learning secara **100% di sisi klien (*client-side*)** menggunakan **ONNX Runtime Web (WASM)**. Sistem ini membandingkan kinerja deteksi dan efisiensi komputasi antara tiga algoritma utama:
-1. **Random Forest (RF):** Model *bagging* acuan yang dioptimalkan (*bonsai trees*) untuk ukuran berkas ringan dan *False Positive Rate* (FPR) mendekati 0%.
-2. **XGBoost (XGB):** Model *gradient boosting* yang dipadukan dengan *pipeline* reduksi dimensi berganda (*StandardScaler* → *SelectKBest* ANOVA F → *RFECV* → *PCA 95%*) terinspirasi dari arsitektur *PhishGuard*.
-3. **CatBoost (CB):** Model *gradient boosting* yang memakai fitur mentah yang sama dengan Random Forest (TF-IDF kata + fitur struktural); ditambahkan sebagai model ketiga pada ekstensi versi 3.4.
+Repositori ini berisi implementasi **ekstensi Google Chrome mandiri (*standalone*, Manifest V3)** yang menjalankan inferensi *Machine Learning* **100% di sisi klien (*client-side*)** melalui **ONNX Runtime Web (WebAssembly)** tanpa mengirim URL ke *server* mana pun, beserta *pipeline* Python untuk pelatihan, konversi ONNX, *benchmark* kinerja, ablasi fitur, dan evaluasi generalisasi eksternal terhadap tiga model berbasis pohon (**Random Forest**, **XGBoost**, dan **CatBoost**).
 
-Ketiga model dikonversi ke format ONNX dan dapat diuji secara langsung serta bergantian melalui antarmuka ekstensi peramban.
+**Temuan utama penelitian:**
+- **Kelayakan arsitektur *client-side* terbukti:** ketiga model berukuran `< 2 MB`, merespons dalam rata-rata **0,98–1,23 ms** (*warm start*) di dalam *browser*, menghasilkan prediksi yang **100% identik** dengan *pipeline* Python pada 1.000 URL uji, dan memenuhi batas memori ekstensi.
+- **Kinerja *in-distribution* vs *out-of-distribution* bertolak belakang:** pada *test set* dari *dataset* yang sama (90.036 URL), ketiga model mencapai *recall* **95,70%–98,33%** dengan *False Positive Rate* (FPR) **< 0,14%**. Namun, pada uji eksternal dengan protokol yang dibekukan di muka (1.000 URL *legitimate* Tranco + 500 URL *phishing* PhishTank), nilai ROC-AUC ketiganya turun ke **0,495–0,553** (mendekati tebakan acak).
+- **Penyebabnya terukur (*shortcut learning*):** model memanfaatkan artefak pengumpulan *dataset*—khususnya ketiadaan skema `http://` (`0,00%`) dan dominasi awalan `www.` (`99,80%`) pada kelas *legitimate*—serta ketimpangan sebaran TLD. Pelatihan ulang tanpa pintasan awalan maupun penambahan *n-gram* karakter pada *host* belum menghasilkan model yang memenuhi batas operasional `FPR ≤ 2%` di luar *dataset*.
+
+---
+
+## Daftar Isi
+
+1. [Coba Langsung Ekstensi Chrome](#coba-langsung-ekstensi-chrome)
+2. [Arsitektur Sistem & Alur Deteksi](#arsitektur-sistem--alur-deteksi)
+3. [Metodologi Fitur & Spesifikasi Model](#metodologi-fitur--spesifikasi-model)
+4. [Ringkasan Hasil Eksperimen](#ringkasan-hasil-eksperimen)
+5. [Peta Struktur Repositori](#peta-struktur-repositori)
+6. [Panduan Reproduksi Eksperimen](#panduan-reproduksi-eksperimen)
+
+---
+
+## Coba Langsung Ekstensi Chrome
+
+Seluruh berkas model ONNX dan kamus fitur yang di-*deploy* (versi **3.4**, *"model dasar"*) sudah disertakan di dalam folder `phishingdetectorExt/`, sehingga ekstensi dapat langsung dimuat tanpa menjalankan pelatihan Python terlebih dahulu:
+
+1. Buka Google Chrome dan akses `chrome://extensions/`.
+2. Aktifkan **Developer mode** di pojok kanan atas.
+3. Klik **Load unpacked** di pojok kiri atas, lalu pilih folder `phishingdetectorExt/`.
+4. Ekstensi **"Phishing Detector (RF + XGBoost + CatBoost)"** siap digunakan dari bilah alat peramban.
+
+### Fitur Ekstensi
+- **Pemilih Model (*Model Switcher*):** beralih antarmodel (*Random Forest*, *XGBoost*, *CatBoost*) secara langsung dari *popup*; pilihan tersimpan di `chrome.storage.local`.
+- **Pemindaian Navigasi Otomatis:** memantau navigasi tab utama melalui `webNavigation.onBeforeNavigate` dan menerapkan dua ambang batas keputusan terhadap skor probabilitas *phishing*:
+  - **Skor `> 80%` (*Phishing / High Risk*):** mengalihkan tab ke halaman blokir internal (`blocked.html`) yang dilengkapi tombol *Go Back*, *Trust Site*, dan *Continue* (*session bypass* satu kali agar tidak memicu pengalihan berulang).
+  - **Skor `60% < p ≤ 80%` (*Suspicious / Medium Risk*):** menyuntikkan *banner* peringatan melalui `content.js` dengan modal rincian skor serta tombol *Trust Site* dan *Dismiss*.
+  - **Skor `≤ 60%` (*Safe / Low Risk*):** navigasi berlanjut tanpa intervensi.
+- **Manajemen *Whitelist*:** mengecualikan 12 domain populer bawaan serta daftar domain aman yang dikelola pengguna melalui *popup* atau tombol *Trust Site*.
+- **Halaman *Benchmark* Internal (`bench.html`):** mengukur latensi inisialisasi dan pemindaian 1.000 URL langsung di dalam *runtime* ekstensi untuk pencocokan paritas terhadap Python.
+
+*(Catatan keterbatasan arsitektur Manifest V3 seperti sifat pemblokiran best-effort dan masa hidup memori service worker didokumentasikan di [`docs/extension-known-issues.md`](docs/extension-known-issues.md).)*
 
 ---
 
 ## Arsitektur Sistem & Alur Deteksi
 
-Deteksi berjalan secara otomatis pada saat pengguna melakukan navigasi URL di peramban Chrome:
-
 ```
-                      [ Pengguna Membuka URL ]
-                                  │
-                                  ▼
-               [ Event: webNavigation.onBeforeNavigate ]
-                                  │
-                                  ▼
-                     Apakah URL ada di Whitelist?
-                     ├─── Ya  ───▶ [ Bypass / Izinkan ]
-                     └─── Tidak ──▶ [ Ekstraksi 1.509 Fitur di JS ]
-                                           │
-                                           ▼
-                                 [ ONNX Inference ]
-                         (phishing_rf.onnx / phishing_xgb.onnx)
-                                           │
-                                           ▼
-            ┌──────────────────────────────┴──────────────────────────────┐
-            ▼                                                             ▼
-   Probabilitas Phishing > 80%                               Probabilitas Phishing 60% – 80%
-      (Tingkat Bahaya Tinggi)                                       (Mencurigakan)
-            │                                                             │
-            ▼                                                             ▼
-  [ Blokir Pra-Eksekusi ]                                     [ Inject Warning Banner ]
-  Redirect ke `blocked.html`                                    via `content.js` pada DOM
-  (sebelum script web berjalan)                               (dengan opsi Trust / Dismiss)
+                         [ Pengguna Membuka URL ]
+                                    │
+                                    ▼
+                 [ Event: webNavigation.onBeforeNavigate ]
+                                    │
+                                    ▼
+               Apakah domain ada di Whitelist (statis / pengguna)
+                        atau memiliki Session Bypass?
+               ├─── Ya  ───▶ [ Lewati Pemindaian / Izinkan ]
+               └─── Tidak ──▶ [ Ekstraksi 1.509 Fitur di utils.js ]
+                              (1.500 TF-IDF kata + 9 fitur struktural)
+                                    │
+                                    ├──▶ RF / CatBoost : 1.509 fitur langsung
+                                    └──▶ XGBoost       : Scaler → Seleksi (177) → PCA (149)
+                                    │
+                                    ▼
+                     [ Inferensi ONNX Runtime Web (WASM) ]
+            (phishing_rf.onnx / phishing_xgb.onnx / phishing_catboost.onnx)
+                                    │
+          ┌─────────────────────────┼─────────────────────────┐
+          ▼                         ▼                         ▼
+     Skor > 80%              60% < Skor ≤ 80%            Skor ≤ 60%
+    (High Risk)               (Medium Risk)              (Low Risk)
+          │                         │                         │
+          ▼                         ▼                         ▼
+ [ Alihkan ke blocked.html ]  [ Banner Peringatan ]    [ Navigasi Aman ]
+ (Go Back / Trust / Continue)  (via content.js DOM)   (tanpa intervensi)
 ```
 
 ---
 
-## 📁 Peta Struktur Repositori
+## Metodologi Fitur & Spesifikasi Model
 
-Semua skrip dijalankan **dari root repositori** (`python nama_skrip.py`). Tiga modul inti (`features.py`, `sampling.py`, `ml_pipelines.py`) sengaja berada di root: berkas model `.pkl` menyimpan nama modul tersebut, sehingga memindahkannya akan membuat model lama tidak dapat dimuat.
+### 1. Dataset & Protokol Pembagian Data
+- **Sumber:** K. S. Jishnu dan B. Arthi, *"Phishing URL dataset"*, Mendeley Data, V1, 2024 ([doi:10.17632/vfszbj9b36.1](https://doi.org/10.17632/vfszbj9b36.1), lisensi CC BY 4.0). Setelah pemeriksaan nilai kosong dan duplikasi, seluruh **450.176 URL** digunakan (`345.738` *legitimate* dan `104.438` *phishing*, rasio `3,3:1`).
+- **Pembagian bebas kebocoran (*zero data leakage*):** data dibagi lebih dulu dengan *Stratified Hold-out* **80:20** (`seed 42` di [`sampling.py`](sampling.py)) menjadi **360.140 URL data latih** dan **90.036 URL *test set* bersama** (`69.148` *legitimate*, `20.888` *phishing`). Seluruh transformasi yang dipelajari (kosakata TF-IDF, `StandardScaler`, seleksi fitur, dan PCA) hanya di-*fit* pada data latih.
+
+### 2. Ekstraksi Fitur Leksikal (1.509 Fitur)
+Seluruh fitur dihitung murni dari *string* URL tanpa mengunduh konten halaman maupun meminta data WHOIS/DNS:
+- **1.500 Fitur TF-IDF Tingkat Kata:** URL diubah ke huruf kecil lalu dipecah secara berjenjang pada `/`, `-`, dan `.` (menyimpan segmen sebelum dan sesudah pemecahan titik, menghapus token `com` dan `www`, frekuensi biner per URL, normalisasi L2, dibatasi pada 1.500 token teratas di data latih).
+- **9 Fitur Struktural URL:**
+
+| No | Fitur | Definisi Teknis | Rasional Deteksi |
+|:--:|:---|:---|:---|
+| 1 | `url_length` | Panjang total karakter URL | URL *phishing* kerap panjang untuk menyamarkan nama domain. |
+| 2 | `dot_count` | Jumlah titik (`.`) di seluruh URL | Menangkap penumpukan subdomain dan pemisah semu pada *path*. |
+| 3 | `slash_count` | Jumlah garis miring (`/`) termasuk skema | Mengukur kedalaman direktori URL. |
+| 4 | `dash_count` | Jumlah tanda hubung (`-`) | Umum dipakai pada domain tiruan (misal `secure-login-...`). |
+| 5 | `at_count` | Jumlah simbol `@` | Mengaburkan bagian otoritas URL di depan `@`. |
+| 6 | `digit_ratio` | Proporsi karakter angka terhadap panjang URL | Menangkap deretan angka acak pada URL yang dibangkitkan otomatis. |
+| 7 | `entropy` | Entropi Shannon (basis 2, dalam bit) | Mengukur keacakan sebaran karakter pada *string* URL. |
+| 8 | `is_common_tld` | Indikator biner akhiran URL pada 7 TLD umum (`.com`, `.org`, `.net`, `.edu`, `.gov`, `.id`, `.co.id`), boleh diikuti `/` | Membedakan URL yang berakhir pada TLD umum vs ekstensi domain lain. |
+| 9 | `subdomain_level` | Jumlah titik pada bagian *host* setelah skema dilepas | Proksi ringan kedalaman subdomain tanpa daftar *public suffix*. |
+
+> **Paritas Fitur Python ↔ JavaScript:** Logika ekstraksi fitur dijaga identik antara [`features.py`](features.py) (sisi Python) dan [`phishingdetectorExt/utils.js`](phishingdetectorExt/utils.js) (sisi ekstensi), serta diuji otomatis melalui `tests/test_features_parity.py`. Satu perbedaan historis yang disengaja terhadap jalur pelatihan `.pkl`: *tokenizer* pelatihan mempertahankan token *string* kosong (`''`), sedangkan jalur inferensi ekstensi membuangnya; hal ini hanya membedakan `37` (RF), `148` (XGBoost), dan `3` (CatBoost) prediksi dari `90.036` URL *test set*.
+
+### 3. Spesifikasi Model Dasar pada Ekstensi (v3.4)
+
+Ketiga model dasar dilatih pada **data latih penuh** (360.140 URL, tanpa *undersampling*) untuk menekan *false positive*. Rincian artefak dan *checksum* SHA-256 tercatat di [`MODELS.md`](MODELS.md) (`1 KB = 1.024 byte`):
+
+| Aspek | Random Forest | XGBoost | CatBoost |
+|:---|:---|:---|:---|
+| **Alur Fitur Input** | 1.509 fitur mentah langsung | `1.509` → `StandardScaler` → `SelectKBest` (`k=all`) → pemangkasan *importance* (`177`) → PCA 95% (`149`) | 1.509 fitur mentah langsung (identik dengan RF) |
+| **Hyperparameter Utama** | 100 pohon, `max_depth=15`, `min_samples_split=10`, `min_samples_leaf=4` | 700 pohon, `max_depth=5`, `learning_rate=0.1`, `reg_alpha=0.1`, `reg_lambda=2` | 300 iterasi, `depth=6`, `learning_rate=0.1` |
+| **Berkas ONNX** | `phishing_rf.onnx` (**730 KB**) | `phishing_xgb.onnx` (**1.291 KB**) | `phishing_catboost.onnx` (**1.618 KB**) |
+| **Berkas Pendamping JSON** | `tfidf_data.json` (52 KB) | `tfidf_data_xgb.json` (52 KB) + `xgb_preprocessing.json` (640 KB) | Memakai `tfidf_data.json` milik RF (52 KB) |
+| **Waktu Pelatihan Lokal** | ± 40 detik | ± 3,9 menit | ± 1,2 menit |
+
+---
+
+## Ringkasan Hasil Eksperimen
+
+### 1. Kinerja *In-Distribution* & Studi *Undersampling* (`test set` bersama: 90.036 URL)
+
+Pelatihan pada data penuh menurunkan jumlah *false positive* secara tajam dibandingkan *random undersampling* 1:1 (167.100 URL) dengan penurunan *recall* yang kecil (jalur `.pkl`, ambang batas klasifikasi `0,5`; sumber: [`sampling_results/sampling_report.md`](sampling_results/sampling_report.md)):
+
+| Varian Model | Data Latih | Akurasi | Presisi | Recall | F1-Score | FPR | FP | FN |
+|:---|---:|:---:|:---:|:---:|:---:|:---:|---:|---:|
+| RF (*Undersampled*) | 167.100 | 99,24% | 99,70% | 97,02% | 98,34% | 0,088% | 61 | 623 |
+| **RF (*Full Dataset*) ⭐** | 360.140 | 99,04% | **100,00%** | 95,87% | 97,89% | **0,001%** | **1** | 863 |
+| XGBoost (*Undersampled*) | 167.100 | 99,46% | 98,83% | **98,87%** | 98,85% | 0,354% | 245 | 237 |
+| **XGBoost (*Full Dataset*) ⭐** | 360.140 | 99,55% | 99,57% | 98,48% | 99,03% | 0,127% | 88 | 317 |
+| CatBoost (*Undersampled*) | 167.100 | 99,57% | 99,55% | 98,60% | 99,07% | 0,136% | 94 | 293 |
+| **CatBoost (*Full Dataset*) ⭐** | 360.140 | **99,59%** | 99,90% | 98,35% | **99,12%** | 0,030% | 21 | 345 |
+
+*⭐ = varian yang di-deploy sebagai model dasar pada ekstensi.*
+
+- **Bebas *overfitting* dalam-distribusi:** selisih F1 antara data latih (360.140 URL) dan data uji kurang dari `0,1` poin persentase pada RF serta CatBoost, dan `0,67` poin persentase pada XGBoost ([`sampling_results/overfitting_report.md`](sampling_results/overfitting_report.md)).
+- **Catatan pembagian acak:** `70,05%` URL pada *test set* berada pada *host* yang sudah muncul di data latih (`78,68%` pada tingkat domain dua label), sehingga metrik di atas mengukur generalisasi dalam-distribusi ([`sampling_results/dataset_split_report.md`](sampling_results/dataset_split_report.md)).
+
+### 2. Efisiensi Komputasi: PKL vs ONNX & Pengujian di Dalam *Browser*
+
+**Perbandingan di lingkungan Python** (metrik pada 90.036 URL dengan baris `.onnx` melalui jalur fitur ekstensi dan ambang `0,5`; latensi & RSS pada 1.000 URL dengan *baseline* *interpreter* ±154 MB; sumber: [`docs/benchmark_pkl_vs_onnx_full.md`](docs/benchmark_pkl_vs_onnx_full.md), [`external_posthoc/posthoc_report.md`](external_posthoc/posthoc_report.md), [`sampling_results/latency_report.md`](sampling_results/latency_report.md), [`sampling_results/memory_report.md`](sampling_results/memory_report.md)):
+
+| Model & Format | Akurasi / Recall / F1 / FPR | Latensi Rata-Rata | RSS Proses Python | Ukuran Model |
+|:---|:---:|:---:|:---:|:---:|
+| Random Forest (`.pkl`) | 99,04% / 95,87% / 97,89% / 0,001% | 25,8 ms | 256,4 MB | 7.529 KB |
+| **Random Forest (`.onnx`)** | 99,00% / 95,70% / 97,80% / 0,003% | **5,2 ms** | **165,0 MB** | **730 KB** |
+| XGBoost (`.pkl`) | 99,55% / 98,48% / 99,03% / 0,127% | 3,9 ms | 261,8 MB | 7.830 KB |
+| **XGBoost (`.onnx`)** | 99,47% / 98,20% / 98,86% / 0,139% | 7,2 ms | **170,9 MB** | **1.291 KB** (+640 KB JSON) |
+| CatBoost (`.pkl`) | 99,59% / 98,35% / 99,12% / 0,030% | 7,2 ms | 284,8 MB | 7.191 KB |
+| **CatBoost (`.onnx`)** | 99,59% / 98,33% / 99,11% / 0,030% | **5,2 ms** | **168,2 MB** | **1.618 KB** |
+
+*(Waktu inferensi model ONNX saja tanpa ekstraksi fitur: `0,038–0,051 ms` per URL.)*
+
+**Kinerja langsung di dalam ekstensi Google Chrome** ([`browser_bench/benchmark_browser_report.md`](browser_bench/benchmark_browser_report.md), [`browser_bench/timeseries/combined_20261206.md`](browser_bench/timeseries/combined_20261206.md), [`docs/thesis_figure_sources.md`](docs/thesis_figure_sources.md)):
+
+| Model di Ekstensi | Inisialisasi Sesi (*Cold*) | Respons *Warm* (Rata-rata / p95) | Fitur + Model *Warm* (Rata-rata / p95) | Kesepakatan vs Python (1.000 URL) |
+|:---|:---:|:---:|:---:|:---:|
+| **Random Forest** | 123,7 ms | 1,23 ms / 2,3 ms | 0,32 ms / 0,5 ms | **100%** (`maks \|Δp\| ≤ 0,0001 pp`) |
+| **XGBoost** | 251,6 ms | 1,12 ms / 1,6 ms | 0,39 ms / 0,6 ms | **100%** (`maks \|Δp\| = 0,0000 pp`) |
+| **CatBoost** | 137,3 ms | **0,98 ms / 1,5 ms** | **0,27 ms / 0,4 ms** | **100%** (`maks \|Δp\| = 0,0000 pp`) |
+
+- **Memori & CPU dari waktu ke waktu (`monitor_extension.py`, pencuplikan tiap 0,5 detik):** memori *idle* rata-rata `32,5–35,2 MB` (`37,5 MB` pada pembacaan tunggal Chrome Task Manager, target `< 50 MB`), naik ke puncak `98,5–110,6 MB` saat model pertama kali dimuat (`131,5 MB` saat pergantian model di Task Manager, target `< 150 MB`), lalu stabil di `78,7–92,2 MB` dan dilepas kembali `30,5–31,0 detik` setelah pemindaian terakhir ketika Chrome menghentikan *service worker* Manifest V3. CPU melonjak sesaat ke `60–97%` dari satu inti (`≤ ±1 detik`, setara `≤ 8%` kapasitas prosesor 12 *thread*) saat inisialisasi model, dan turun ke `≤ 12,9%` pada pemindaian *warm* berikutnya.
+- **Ukuran paket ekstensi (P-04):** `6,2 MB` terkompresi ZIP (`24,3 MB` di disk, termasuk *binary* WASM ONNX Runtime Web; target `< 30 MB`).
+
+### 3. Kesenjangan Generalisasi, Ablasi Pintasan, dan Uji Eksternal
+
+Indikasi awal dari uji terbatas pada 25 URL PhishTank aktif + 25 URL *legitimate* ([`realworld_test/realworld_report.md`](realworld_test/realworld_report.md)) diperiksa secara sistematis melalui **protokol uji eksternal yang ditetapkan sebelum pengumpulan data** ([`external_500/PROTOCOL.md`](external_500/PROTOCOL.md)): **1.000 URL *legitimate*** dari 5 pita peringkat Tranco dan **500 URL *phishing*** terverifikasi dari PhishTank yang dibekukan sebelum dinilai ([`external_500/external_report.md`](external_500/external_report.md)).
+
+Perbandingan model dasar melalui jalur ekstensi pada titik operasi yang sama (**ambang deteksi ekstensi: skor `> 60%`**):
+
+| Model Dasar | Recall (*Test Set*) | FPR (*Test Set*) | Recall Eksternal (500 PhishTank)* | FPR Eksternal (1.000 Tranco) | ROC-AUC Eksternal |
+|:---|:---:|:---:|:---:|:---:|:---:|
+| **Random Forest** | 87,41% | 0,0000% | 1,0% – 14,0% | 0,5% | 0,495 |
+| **XGBoost** | 98,02% | 0,1128% | 30,6% – 46,0% | 25,1% | 0,536 |
+| **CatBoost** | 98,22% | 0,0202% | 30,2% – 49,2% | 34,3% | 0,553 |
+
+*\*Rentang recall eksternal menunjukkan varian browser (asumsi peningkatan ke HTTPS) hingga varian string asli sesuai daftar feed.*
+
+Rantai bukti dari analisis diagnostik dan ablasi:
+1. **Bukan masalah pemilihan ambang batas:** analisis *post-hoc* menunjukkan ROC-AUC eksternal hanya `0,495–0,553` dan *recall* tertinggi yang mungkin dicapai pada `FPR ≤ 2%` hanya **2,4%–3,0%** ([`external_posthoc/posthoc_report.md`](external_posthoc/posthoc_report.md)).
+2. **Dua pintasan utama pada *dataset* pelatihan:** `0,00%` URL *legitimate* memakai `http://` (vs `93,79%` *phishing*), dan `99,80%` URL *legitimate* berawalan `www.` (vs `13,04%` *phishing*). Mengganti `https://` menjadi `http://` membalik keputusan Random Forest pada **498 dari 500 domain**, sedangkan ketiadaan `www.` memicu hampir seluruh *false positive* eksternal XGBoost (`44,3%` tanpa `www.` vs `3,4%` dengan `www.`) dan CatBoost (`64,6%` vs `0,0%`).
+3. **Ablasi 7 konfigurasi fitur:** menghapus skema dan `www.` dari *string* URL sebelum pelatihan menurunkan *recall* *test set* menjadi `31,72%` (RF), `84,06%` (XGBoost), dan `75,47%` (CatBoost) ([`ablation_results/ablation_report.md`](ablation_results/ablation_report.md)). Pada daftar eksternal, *recall* XGBoost tanpa skema dan `www.` naik menjadi `56,8%` (uji McNemar `p < 0,000001`), tetapi FPR-nya masih `18,0%` (`11,5%` pada CatBoost), sehingga tidak ada kandidat yang lolos aturan penerapan protokol (`FPR terdeteksi ≤ 2%`, `FPR diblokir ≤ 1%`, dan kenaikan *recall* `≥ 10 pp`).
+4. **Pintasan tersisa & *n-gram* karakter:** setelah skema dan `www.` dihapus, ketimpangan TLD pada data latih (`76,8%` *legitimate* berakhiran `.com` vs `48,8%` *phishing*) masih mendorong FPR tinggi pada domain non-`.com` ([`external_posthoc/posthoc_report.md`](external_posthoc/posthoc_report.md)). Penambahan TF-IDF *n-gram* karakter (3–5 karakter) pada *host* juga tidak mengatasi masalah ini dan justru mempelajari ulang pintasan `www.` ketika awalan dipertahankan ([`ablation_char_results/external_exploratory.md`](ablation_char_results/external_exploratory.md)).
+
+---
+
+## Peta Struktur Repositori
+
+Seluruh skrip dijalankan **dari direktori *root* repositori**. Tiga modul inti (`features.py`, `sampling.py`, `ml_pipelines.py`) ditempatkan di *root* agar kompatibel dengan jalur modul pada artefak `.pkl`.
 
 ```
 Tugas Akhir/
 │
-├── phishingdetectorExt/           # PRODUK: paket Chrome Extension (Manifest V3)
-│   ├── manifest.json              # Konfigurasi ekstensi & deklarasi permissions
-│   ├── background.js              # Service worker: pemindaian navigasi, sesi ONNX, message API
-│   ├── popup.html / popup.js      # Popup: pemindaian manual, pilihan model, kelola whitelist
-│   ├── content.js                 # Banner peringatan pada situs mencurigakan
-│   ├── blocked.html / blocked.js  # Halaman blokir (session bypass & whitelist)
-│   ├── utils.js                   # Ekstraksi fitur leksikal, harus identik dengan features.py
-│   ├── bench.html / bench.js      # Benchmark latensi di dalam browser (bench_urls.json)
-│   ├── phishing_rf.onnx           # Random Forest
-│   ├── phishing_xgb.onnx          # XGBoost
-│   ├── phishing_catboost.onnx     # CatBoost
-│   ├── tfidf_data.json            # Kosakata TF-IDF untuk RF dan CatBoost
-│   ├── tfidf_data_xgb.json        # Kosakata TF-IDF untuk XGBoost
-│   ├── xgb_preprocessing.json     # StandardScaler, indeks seleksi fitur, dan matriks PCA XGBoost
-│   └── libs/                      # ONNX Runtime Web (WASM & WASM-SIMD)
+├── phishingdetectorExt/             # Paket Chrome Extension (Manifest V3, v3.4)
+│   ├── manifest.json                # Konfigurasi MV3, permissions & CSP WebAssembly
+│   ├── background.js                # Service worker: sesi ONNX, intersepsi navigasi, message API
+│   ├── utils.js                     # Ekstraksi fitur leksikal & praproses PCA di JavaScript
+│   ├── popup.html / popup.js        # Antarmuka pemindaian manual, pemilih model & whitelist
+│   ├── content.js                   # Banner peringatan & modal rincian (skor 60%–80%)
+│   ├── blocked.html / blocked.js    # Halaman blokir (> 80%) dengan session bypass satu kali
+│   ├── bench.html / bench.js        # Benchmark latensi & paritas 1.000 URL di dalam browser
+│   ├── phishing_{rf,xgb,catboost}.onnx        # Tiga model ONNX yang di-deploy (dilacak git)
+│   ├── tfidf_data*.json, xgb_preprocessing.json # Kamus TF-IDF & parameter Scaler/PCA
+│   └── libs/                        # Binary ONNX Runtime Web (WASM & WASM-SIMD)
 │
-├── ── MODUL INTI (root) ──
-├── features.py                    # Satu-satunya sumber kebenaran fitur di sisi Python
-├── sampling.py                    # Protokol data: bersihkan → split 80/20 (seed 42) → validasi 10%
-├── ml_pipelines.py                # Pipeline RF dan XGBoost dengan hyperparameter tetap
+├── features.py                      # Sumber kebenaran tunggal ekstraksi fitur di Python
+├── sampling.py                      # Protokol data: pembersihan, split 80/20 (seed 42) & validasi 10%
+├── ml_pipelines.py                  # Definisi pipeline & hyperparameter tetap RF dan XGBoost
 │
-├── ── PELATIHAN & EKSPOR ──
-├── hybrid/test_hybrid.py          # Uji interaktif sebuah model RF (.pkl)
-├── Xgboost/                       # Pencarian hyperparameter XGBoost di Colab (+ artefak Colab lama)
-├── Catboost/                      # Pelatihan CatBoost, perbaikan keluaran ONNX, verifikasi ONNX
-├── export_to_web.py               # RF (.pkl) → ONNX + tfidf_data.json
-├── export_xgb_onnx.py, xgb_export.py  # XGBoost → ONNX + berkas preprocessing JSON
+├── Catboost/                        # Pelatihan CatBoost, pelepasan ZipMap ONNX & verifikasi paritas
+├── Xgboost/                         # Skrip pencarian hyperparameter awal di Colab (provenans)
+├── hybrid/test_hybrid.py            # Utilitas uji interaktif URL tunggal untuk berkas RF (.pkl)
+├── export_to_web.py                 # Ekspor RF (.pkl) → ONNX + tfidf_data.json
+├── export_xgb_onnx.py, xgb_export.py # Ekspor XGBoost (.pkl) → ONNX + JSON preprocessing
 │
-├── ── BENCHMARK ──
-├── benchmark_sampling.py          # Undersampling vs full (melatih RF/XGB; ± 8 menit)
-├── benchmark_all_models.py        # PKL vs ONNX pada test set bersama
-├── benchmark_deployed_latency.py  # Latensi model yang di-deploy (Python)
-├── benchmark_memory.py            # Memori dan latensi
-├── benchmark_browser.py           # Membandingkan hasil bench.html dengan Python
-├── monitor_extension.py           # CPU dan memori proses ekstensi dari waktu ke waktu (grafik diam → scan → diam)
-├── benchmark_ablation.py          # Ablasi fitur: skema, www., kelompok fitur, n-gram karakter
+├── benchmark_sampling.py            # Eksperimen undersampling vs full dataset
+├── benchmark_all_models.py          # Perbandingan PKL vs ONNX pada test set bersama
+├── benchmark_deployed_latency.py    # Pengukuran latensi jalur penuh & model-only di Python
+├── benchmark_memory.py              # Pengukuran memori RSS proses Python
+├── benchmark_browser.py             # Pencocokan keluaran bench.html browser terhadap Python
+├── monitor_extension.py             # Perekaman deret waktu memori & CPU proses ekstensi Chrome
+├── benchmark_ablation.py            # Eksperimen ablasi skema, www., kelompok fitur & n-gram karakter
 │
-├── ── ANALISIS ──
-├── analyze_dataset_split.py       # Overlap host latih/uji dan statistik awalan URL
-├── analyze_feature_importance.py  # Bobot fitur RF dan XGBoost
-├── analyze_thresholds.py          # Sensitivitas ambang keputusan (60% / 80%)
-├── analyze_overfitting.py         # Kinerja data latih vs data uji
-├── run_realworld_test.py          # Validasi awal 25/25 URL (PhishTank)
-├── explore_char_external.py       # Penilaian eksploratif n-gram karakter pada daftar eksternal
-├── analyze_external_posthoc.py    # Pasca-hoc: ROC-AUC eksternal, selang kepercayaan, TLD, test set jalur ekstensi
-├── make_thesis_figures.py         # Grafik untuk naskah (docs/figures/)
+├── analyze_dataset_split.py         # Analisis tumpang tindih host & distribusi awalan per kelas
+├── analyze_feature_importance.py    # Peringkat bobot fitur RF (MDI) dan XGBoost
+├── analyze_thresholds.py            # Sensitivitas ambang batas keputusan operasional (0,6–0,9)
+├── analyze_vocab_size.py            # Pengaruh ukuran kosakata TF-IDF (500–5.000 token) pada RF
+├── analyze_overfitting.py           # Pemeriksaan kinerja & kurva log-loss data latih vs data uji
+├── run_realworld_test.py            # Validasi awal pada 25 URL PhishTank + 25 URL legitimate
+├── explore_char_external.py         # Penilaian eksploratif lengan n-gram karakter pada daftar eksternal
+├── analyze_external_posthoc.py      # Analisis post-hoc: ROC-AUC, selang kepercayaan, TLD & titik operasi
+├── make_thesis_figures.py           # Pembangkit grafik laporan ke docs/figures/
 │
-├── ── HASIL (bukti; angka di naskah diambil dari sini) ──
-├── sampling_results/              # Studi sampling, ambang, bobot fitur, split data, overfitting, CatBoost
-├── ablation_results/              # Ablasi skema/www./kelompok fitur (10 Okt 2026)
-├── ablation_char_results/         # Ablasi n-gram karakter + penilaian eksternal eksploratif
-├── external_500/                  # Uji eksternal Tranco + PhishTank: protokol, daftar beku, laporan, audit
-├── external_posthoc/              # Analisis pasca-hoc atas uji eksternal (bukan bagian protokol)
-├── realworld_test/                # Validasi awal pada 25/25 URL
-├── browser_bench/                 # Pengujian di browser: panduan, hasil, tangkapan layar
-├── rf_models/                     # Model RF biner (tidak dilacak git)
-├── docs/                          # Laporan PKL vs ONNX, catatan keterbatasan ekstensi, figures/
+├── sampling_results/                # Laporan JSON/MD studi sampling, latensi, memori, bobot, overfitting
+├── ablation_results/                # Laporan 7 konfigurasi ablasi skema, www. & kelompok fitur
+├── ablation_char_results/           # Laporan 4 konfigurasi ablasi n-gram karakter & uji eksploratif
+├── external_500/                    # Uji eksternal: PROTOCOL.md, frozen/ URL lists, scorer & audit/
+├── external_posthoc/                # Laporan analisis post-hoc uji eksternal
+├── realworld_test/                  # Data & laporan validasi awal 25/25 URL
+├── browser_bench/                   # Laporan latensi browser, panduan P-02/P-03, tangkapan layar & timeseries/
+├── docs/                            # Laporan PKL vs ONNX, sumber angka naskah, catatan ekstensi & figures/
+├── tests/                           # Suite uji otomatis: paritas fitur (pytest) & navigasi (node --test)
 │
-├── tests/                         # Uji paritas fitur (pytest) dan navigasi ekstensi (node --test)
-├── MODELS.md                      # Catatan resmi model yang di-deploy: ukuran dan SHA-256
-├── URL dataset.csv                # Dataset (Mendeley 2024, 450.176 baris setelah dibersihkan)
-└── README.md                      # Dokumen ini
+├── MODELS.md                        # Daftar resmi artefak model, ukuran berkas & checksum SHA-256
+├── URL dataset.csv                  # Dataset Mendeley 2024 (450.176 baris)
+└── README.md                        # Dokumen ini
 ```
 
-Berkas `*.pkl` hasil pelatihan dan `phishing_rf*.onnx` tidak dilacak git (lihat `.gitignore`); klon baru perlu melatih ulang sebelum sebagian besar benchmark dapat dijalankan.
+> **Catatan Pelacakan Git:** Berkas ONNX dan JSON yang dipasang di `phishingdetectorExt/`, seluruh laporan `.md`/`.json`, serta daftar URL beku di `external_500/frozen/` dilacak oleh Git. Berkas `.pkl` hasil pelatihan di `sampling_results/`, `ablation_results/`, dan `ablation_char_results/` dikecualikan melalui `.gitignore` karena berukuran besar dan dapat dibuat ulang dengan langkah di bawah.
 
 ---
 
-## Metodologi Rekayasa Fitur & Model
+## Panduan Reproduksi Eksperimen
 
-### 1. Dataset
-Menggunakan dataset gabungan dari **Mendeley Phishing URL Dataset (2024)** berjumlah 450.176 baris setelah pembersihan data (penghapusan baris kosong dan duplikasi).
-- **Sumber dan lisensi:** K. S. Jishnu dan B. Arthi, "Phishing URL dataset", *Mendeley Data*, V1, 2024, doi: [10.17632/vfszbj9b36.1](https://doi.org/10.17632/vfszbj9b36.1), lisensi CC BY 4.0. Berkas `URL dataset.csv` di repositori ini adalah salinan dataset tersebut.
-- **Pembagian Data:** *Stratified Hold-out* 80% data latih (360.140 URL) dan 20% data uji bersama (90.036 URL: 69.148 *legitimate*, 20.888 *phishing*).
+### 1. Lingkungan & Pengujian Unit Cepat
+Eksperimen dijalankan pada **Python 3.10** (Anaconda) dengan `numpy 1.23.5`, `scikit-learn 1.2.1`, `xgboost 3.0.2`, `catboost 1.2.10`, `onnx 1.20.0`, `onnxruntime 1.23.2`, `skl2onnx 1.19.1`, dan `onnxmltools 1.16.0` (versi `numpy` dan `scikit-learn` perlu dipertahankan jika memuat berkas `.pkl` lokal; lihat [`MODELS.md`](MODELS.md)):
 
-### 2. Ekstraksi Fitur Leksikal (1.509 Fitur)
-Tidak seperti metode berbasis konten yang mengunduh seluruh halaman HTML, sistem ini hanya mengekstraksi representasi dari *string* URL sehingga sangat cepat dan menjaga privasi:
-- **1.500 Fitur TF-IDF:** Tokenisasi URL hierarkis berbasis delimiter garis miring (`/`), tanda hubung (`-`), dan titik (`.`). Menghapus kata umum seperti `com` dan `www`.
-- **9 Fitur Struktural / Leksikal URL:**
-  | No | Nama Fitur | Definisi Teknis | Rasional Keamanan |
-  |:--:|:---|:---|:---|
-  | 1 | `url_length` | Total panjang karakter URL | URL phishing sering kali panjang untuk menyembunyikan nama domain asli. |
-  | 2 | `dot_count` | Jumlah kemunculan titik (`.`) | Menandakan kedalaman subdomain (*subdomain nesting*). |
-  | 3 | `slash_count` | Jumlah garis miring (`/`) | Mengukur kedalaman direktori jalur web. |
-  | 4 | `dash_count` | Jumlah tanda hubung (`-`) | Umum digunakan pada teknik *typosquatting* (misal: `paypal-secure`). |
-  | 5 | `at_count` | Jumlah simbol `@` | Simbol `@` mengabaikan teks sebelumnya dalam otoritas URL. |
-  | 6 | `digit_ratio` | Rasio jumlah angka terhadap panjang URL | URL berbahaya otomatis sering mengandung deretan angka acak. |
-  | 7 | `entropy` | *Shannon Entropy* dalam satuan bits | Mengukur keacakan karakter (*domain generation algorithms*). |
-  | 8 | `is_common_tld` | Variabel biner TLD populer (`.com`, `.org`, `.id`, dll.) | Domain tidak lazim sering digunakan karena murah atau gratis. |
-  | 9 | `subdomain_level`| Kedalaman level subdomain dari nama *host* | Indikasi peniruan domain bertingkat. |
-
-*Catatan Paritas:* Logika ekstraksi fitur di `phishingdetectorExt/utils.js` sama dengan jalur inferensi di `features.py` (`build_tfidf_vector` / `structural_features`, termasuk normalisasi URL berakhiran *trailing slash*). Ada satu perbedaan yang disengaja terhadap jalur **pelatihan**: tokenizer pelatihan mempertahankan token string kosong, sedangkan jalur inferensi (JS dan Python) membuangnya. Akibatnya 37 (RF) dan 148 (XGBoost) dari 90.036 prediksi test set berbeda antara pipeline `.pkl` dan berkas ONNX yang di-deploy (`docs/benchmark_pkl_vs_onnx_full.md`).
-
-### 3. Spesifikasi Model yang Di-deploy pada Ekstensi
-
-| Parameter / Aspek | Random Forest (Acuan) | XGBoost (Komparasi) |
-|---|---|---|
-| **Varian Data Latih** | Full Dataset (360.140 URL) | Full Dataset (360.140 URL) |
-| **Dimensi Fitur Masukan** | 1.509 fitur langsung | 1.509 → 177 (*importance pruning*) → 149 (*PCA*) |
-| **Konfigurasi Utama** | 100 pohon, `max_depth=15`, `min_samples_split=10`, `min_samples_leaf=4` | 700 pohon, `max_depth=5`, `learning_rate=0.1`, `reg_alpha=0.1`, `reg_lambda=2` |
-| **Ukuran Berkas Model** | `phishing_rf.onnx` (**730 KB**) | `phishing_xgb.onnx` (**1.291 KB**) + Preprocessing (**655 KB**) |
-| **Karakteristik Deteksi** | Sangat konservatif, nyaris tanpa *false positive* (FPR = 0,001%). | Sangat sensitif/agresif, menangkap lebih banyak variasi phishing. |
-
-> Catatan: ekstensi **v3.4** menambahkan model **CatBoost** (fitur mentah yang sama dengan RF); tabel di atas membandingkan pasangan RF–XGBoost. Status artefak terkini ada di `MODELS.md`.
-
----
-
-## Hasil Pengujian & Benchmark
-
-Seluruh pengujian dievaluasi pada data uji bersama (*unseen test set*) sebesar **90.036 URL**:
-
-### 1. Evaluasi Kinerja Klasifikasi (Studi Sampling)
-
-| Model | Data Latih | Akurasi | Presisi (Phishing) | Recall (Phishing) | F1-Score | False Positive Rate (FPR) | Jumlah False Positive |
-|---|---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| **RF (Undersampled)** | 167.100 | 99,24% | 99,70% | 97,02% | 98,34% | 0,088% | 61 |
-| **RF (Full Dataset) ⭐** | 360.140 | 99,04% | **100,00%** | 95,87% | 97,89% | **0,001%** | **1** |
-| **XGBoost (Undersampled)** | 167.100 | 99,46% | 98,83% | **98,87%** | 98,85% | 0,354% | 245 |
-| **XGBoost (Full Dataset) ⭐** | 360.140 | 99,55% | 99,57% | 98,48% | 99,03% | 0,127% | 88 |
-| **CatBoost (Undersampled)** | 167.100 | 99,57% | 99,55% | 98,60% | 99,07% | 0,136% | 94 |
-| **CatBoost (Full Dataset) ⭐** | 360.140 | **99,59%** | 99,90% | 98,35% | **99,12%** | 0,030% | 21 |
-
-*Keterangan: ⭐ = varian yang di-deploy pada ekstensi (ketiganya varian full dataset). Sumber: `sampling_results/sampling_report.md` (jalur Python/PKL, ambang 0,5).*
-
-### 2. Evaluasi Format PKL vs ONNX (Efisiensi Komputasi)
-
-| Model & Format | Akurasi / F1 | Latensi rata-rata per URL | RSS proses Python (rata-rata) | Ukuran Berkas |
-|---|:---:|:---:|:---:|:---:|
-| **Random Forest (.pkl)** | 99,04% / 97,89% | 25,8 ms | 256,4 MB | 7.529 KB |
-| **Random Forest (.onnx)** | 99,00% / 97,80% | **5,2 ms** | **165,0 MB** | **730 KB** |
-| **XGBoost (.pkl)** | 99,55% / 99,03% | 3,9 ms | 261,8 MB | 7.830 KB |
-| **XGBoost (.onnx)** | 99,47% / 98,86% | 7,2 ms | **170,9 MB** | **1.291 KB** (+655 KB JSON) |
-| **CatBoost (.pkl)** | 99,59% / 99,12% | 7,2 ms | 284,8 MB | 7.190 KB |
-| **CatBoost (.onnx)** | 99,59% / 99,12% | **5,2 ms** | **168,2 MB** | **1.618 KB** |
-
-*Sumber: metrik `docs/benchmark_pkl_vs_onnx_full.md` dan `sampling_results/catboost_onnx_verification.md`; latensi `sampling_results/latency_report.md` (1.000 URL); memori `sampling_results/memory_report.md` (baseline interpreter ±154 MB termasuk); ukuran `MODELS.md`. Semua diukur di Python, bukan di browser. Baris .onnx RF dan XGBoost memakai jalur fitur ekstensi; selisih kecilnya terhadap .pkl berasal dari token string kosong, bukan dari konversi. Latensi di dalam browser: 1,0–1,2 ms (`browser_bench/benchmark_browser_report.md`).*
-
-### 3. Validasi pada Data Nyata (*PhishTank Live Feed*)
-
-Pengujian dilakukan terhadap 25 URL phishing aktif dari feed PhishTank (dikonfirmasi daring) dan 25 URL *legitimate* populer yang rentan *false positive*:
-- **Random Forest:** Recall 0/25 (0%), False Positive 0/25 (0%). Bersifat sangat defensif karena dataset 2024 mengasosiasikan HTTPS dengan URL aman, sedangkan phishing modern saat ini hampir seluruhnya telah menggunakan HTTPS.
-- **XGBoost:** Recall 7/25 (28%), False Positive 4/25 (16%). Mampu mendeteksi sebagian phishing aktif pada infrastruktur *free-hosting* (*pages.dev*, *web.app*, dsb.), namun menghasilkan false positive pada layanan tertentu (misal: Steam).
-- **CatBoost:** Recall 6/25 (24%), False Positive 5/25 (20%). Memakai fitur mentah yang sama dengan Random Forest; pola deteksinya menyerupai XGBoost.
-
-Pada sampel kecil ini Random Forest tidak menghasilkan *false positive* tetapi juga tidak mendeteksi phishing, sedangkan XGBoost dan CatBoost lebih agresif dengan *false positive* yang tinggi. Uji eksternal yang lebih besar (bagian 4) mengonfirmasi pola ini.
-
-### 4. Ablasi Fitur dan Uji Eksternal (temuan utama)
-
-Angka pada bagian 1 sampai 3 diukur pada data yang berasal dari dataset yang sama dengan data latih. Di luar dataset, kinerja model yang di-deploy turun tajam.
-
-| Model yang di-deploy | Recall, test set | FPR, test set | Recall, eksternal (500 URL PhishTank) | FPR, eksternal (1.000 URL Tranco) |
-|---|:---:|:---:|:---:|:---:|
-| **Random Forest** | 87,41% | 0,0000% | 1,0% – 14,0% | 0,5% |
-| **XGBoost** | 98,02% | 0,1128% | 30,6% – 46,0% | 25,1% |
-| **CatBoost** | 98,22% | 0,0202% | 30,2% – 49,2% | 34,3% |
-
-*Semua kolom memakai jalur yang sama, yaitu berkas ONNX yang di-deploy dengan jalur fitur ekstensi, pada ambang deteksi ekstensi (skor > 60%). Angka test set dari `external_posthoc/posthoc_report.md`; rentang recall eksternal adalah varian browser sampai varian sesuai daftar.*
-
-- **Bukan soal ambang (analisis pasca-hoc):** ROC-AUC model yang di-deploy pada data eksternal adalah 0,495 (RF), 0,536 (XGBoost), dan 0,553 (CatBoost), hampir sama dengan acak; recall terbaik yang mungkin pada FPR paling tinggi 2% hanya 2,4% sampai 3,0% (`external_posthoc/posthoc_report.md`).
-
-- **Penyebabnya terukur:** pada dataset tidak ada URL *legitimate* berskema `http`, dan 99,80% URL *legitimate* berawalan `www.` (`sampling_results/dataset_split_report.md`). Model mempelajari dua pintasan ini, bukan pola phishing.
-- **Ablasi:** tanpa skema dan `www.`, recall pada test set turun menjadi 31,72% (RF), 84,06% (XGBoost), dan 75,47% (CatBoost) (`ablation_results/ablation_report.md`).
-- **Tidak ada model yang lolos** batas FPR pada aturan penerapan yang ditetapkan sebelum data dikumpulkan (FPR eksternal paling tinggi 2%), termasuk model yang di-deploy; model tanpa pintasan tidak menggantikannya (`external_500/external_report.md`).
-- **Pintasan yang tersisa:** setelah skema dan `www.` dihapus, TLD masih membedakan kelas (76,8% URL *legitimate* pada data latih berakhiran `.com`, dibandingkan 48,8% URL phishing), dan FPR eksternal mengikuti TLD (`external_posthoc/posthoc_report.md`).
-- **N-gram karakter** pada host tidak mengubah hasil ini dan justru memperkuat pintasan `www.` (`ablation_char_results/`).
-
-Kesimpulannya: inferensi di sisi klien layak dan ringan, tetapi model leksikal yang dilatih pada dataset ini belum dapat diandalkan sebagai pendeteksi phishing pada penggunaan nyata.
-
----
-
-## Panduan Menjalankan Eksperimen (Reproducibility)
-
-### 1. Menyiapkan Lingkungan Python
-Python 3.10 (Anaconda) dengan `numpy 1.23.5` dan `scikit-learn 1.2.1`; berkas `.pkl` hanya dapat dimuat dengan versi ini (lihat `MODELS.md`).
 ```bash
-pip install numpy pandas scikit-learn xgboost catboost onnx onnxruntime skl2onnx onnxmltools joblib
+pip install numpy==1.23.5 pandas==2.1.4 scikit-learn==1.2.1 xgboost==3.0.2 catboost==1.2.10 onnx onnxruntime skl2onnx onnxmltools joblib psutil matplotlib pytest
 ```
 
-### 2. Melatih Model (protokol bersama, `sampling.py`)
-Gunakan direktori keluaran baru agar artefak model yang di-deploy di `sampling_results/` tidak tertimpa.
+Verifikasi paritas fitur Python↔JS dan logika *service worker* ekstensi (berjalan dalam beberapa detik tanpa perlu melatih model):
+
 ```bash
-# CatBoost lebih dulu (konfigurasi yang di-deploy: 300 iterasi, varian full dan undersampled)
+pytest tests/test_features_parity.py
+node --test tests/extension_navigation.test.mjs
+```
+
+### 2. Melatih Ulang & Mengekspor Model (Protokol Bersama `sampling.py`)
+Selalu arahkan keluaran ke folder baru (`--outdir`) agar laporan dan artefak resmi di `sampling_results/` tidak tertimpa:
+
+```bash
+# 1. Latih CatBoost (varian full & undersampled, 300 iterasi)
 python Catboost/train_catboost.py --iterations 300 --outdir hasil_baru
 
-# Random Forest + XGBoost, varian full dan undersampled (± 8 menit), lalu evaluasi keenam varian
+# 2. Latih Random Forest & XGBoost (full & undersampled, ± 8 menit) + cetak laporan 6 varian
 python benchmark_sampling.py --outdir hasil_baru --force-retrain
 
-# Ekspor ke format ekstensi
+# 3. Ekspor varian full ke format ONNX + JSON untuk ekstensi
 python export_to_web.py --model hasil_baru/rf_full.pkl --outdir hasil_baru --onnx-name phishing_rf.onnx --tfidf-name tfidf_data.json
 python export_xgb_onnx.py --pkl hasil_baru/xgb_full.pkl --outdir hasil_baru
 ```
-Random Forest kini memakai seed tetap; model yang di-deploy dilatih sebelum seed ditambahkan, sehingga pelatihan ulang menghasilkan metrik yang sangat dekat tetapi SHA-256 yang berbeda.
 
-### 3. Benchmark dan Analisis
+*(Random Forest kini menggunakan `random_state=42`; berkas `phishing_rf.onnx` yang di-deploy pada ekstensi dilatih sebelum seed tersebut ditetapkan, sehingga pelatihan ulang menghasilkan metrik yang sangat dekat tetapi checksum SHA-256 yang berbeda.)*
+
+### 3. Menjalankan *Benchmark* & Analisis
+Setelah artefak `.pkl` tersedia di `sampling_results/` (atau jalankan skrip yang hanya membaca ONNX yang sudah di-*deploy*):
+
 ```bash
+# Evaluasi model dasar, efisiensi komputasi & analisis in-distribution
 python benchmark_all_models.py --protocol common --rf-pkl sampling_results/rf_full.pkl --xgb-pkl sampling_results/xgb_full.pkl
 python benchmark_deployed_latency.py
 python benchmark_memory.py
-python analyze_thresholds.py
 python analyze_feature_importance.py
+python analyze_thresholds.py
 python analyze_dataset_split.py
+python analyze_vocab_size.py
 python analyze_overfitting.py
+
+# Validasi awal 25/25, ablasi fitur & evaluasi pada daftar eksternal beku
 python run_realworld_test.py
-python benchmark_ablation.py --outdir ablation_baru          # ablasi (lihat docstring untuk pilihan arm)
-python external_500/score_external.py                      # uji eksternal pada daftar yang dibekukan
+python benchmark_ablation.py --outdir ablation_baru
+python external_500/score_external.py
+python explore_char_external.py
 python analyze_external_posthoc.py
+
+# Buat ulang grafik naskah dari berkas JSON laporan
+python make_thesis_figures.py
 ```
-Setiap skrip menulis laporan `.md` dan `.json` ke foldernya masing-masing (lihat peta di atas).
 
----
-
-## Panduan Pemasangan Ekstensi Chrome
-
-Untuk menguji langsung ekstensi di peramban Google Chrome:
-
-1. Buka Google Chrome dan navigasikan ke `chrome://extensions/`.
-2. Aktifkan sakelar **Developer mode** di pojok kanan atas.
-3. Klik tombol **Load unpacked** di pojok kiri atas.
-4. Pilih folder `phishingdetectorExt/` dari direktori repositori ini.
-5. Ekstensi **"Phishing Detector (RF + XGBoost)"** akan muncul di bilah alat peramban.
-
-### Fitur Antarmuka Ekstensi
-- **Model Switcher:** Pengguna dapat berpindah antara model *Random Forest*, *XGBoost*, dan *CatBoost* secara instan melalui *dropdown* di bagian atas jendela popup.
-- **Auto-Scan & Pre-Execution Blocking:** Intersepsi navigasi via `webNavigation.onBeforeNavigate` memblokir akses ke situs phishing (>80%) sebelum aset berbahaya dieksekusi.
-- **Warning Banner:** Menampilkan spanduk peringatan melayang dengan opsi *Trust Site* dan *Details* untuk URL mencurigakan (probabilitas 60%–80%).
-- **Blocked Page (`blocked.html`):** Menyediakan tombol *Go Back*, *Trust Site*, dan *Continue* (dilengkapi mekanisme *Session Bypass* satu kali sehingga tidak memicu pengalihan berulang).
-- **Manajemen Whitelist:** Pengguna dapat menambah atau menghapus domain aman yang dikecualikan dari pemindaian.
-
----
+Untuk pengujian langsung di peramban Chrome:
+- **Latensi & Paritas (P-01):** buka `chrome-extension://<ID_EKSTENSI>/bench.html`, unduh berkas JSON hasilnya, lalu jalankan `python benchmark_browser.py --json <berkas_hasil.json>`.
+- **Memori & CPU dari Waktu ke Waktu (P-02 / P-03):** lihat prosedur manual di [`browser_bench/GUIDE_P-02_P-03.md`](browser_bench/GUIDE_P-02_P-03.md) atau rekam proses ekstensi secara otomatis dengan `python monitor_extension.py --list` lalu `python monitor_extension.py --model rf --pid <PID>`.
