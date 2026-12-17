@@ -1,0 +1,174 @@
+{
+  "model": "sampling_results\\cb_full.pkl",
+  "sha256": "8b6a6684f2c765e19f9eabc7d3dd05871d81f2164b98692f79092c380fab9d9f",
+  "measure": "PredictionValuesChange, scaled to sum to 1",
+  "iterations": 300,
+  "n_features": 1509,
+  "n_text": 1500,
+  "top20": [
+    {
+      "rank": 1,
+      "feature": "http:",
+      "importance": 0.522652,
+      "type": "tfidf"
+    },
+    {
+      "rank": 2,
+      "feature": "https:",
+      "importance": 0.339109,
+      "type": "tfidf"
+    },
+    {
+      "rank": 3,
+      "feature": "subdomain_level",
+      "importance": 0.037392,
+      "type": "structural"
+    },
+    {
+      "rank": 4,
+      "feature": "url_length",
+      "importance": 0.008497,
+      "type": "structural"
+    },
+    {
+      "rank": 5,
+      "feature": "entropy",
+      "importance": 0.008136,
+      "type": "structural"
+    },
+    {
+      "rank": 6,
+      "feature": "dot_count",
+      "importance": 0.006708,
+      "type": "structural"
+    },
+    {
+      "rank": 7,
+      "feature": "sites.google.com",
+      "importance": 0.00659,
+      "type": "tfidf"
+    },
+    {
+      "rank": 8,
+      "feature": "is_common_tld",
+      "importance": 0.006207,
+      "type": "structural"
+    },
+    {
+      "rank": 9,
+      "feature": "wp",
+      "importance": 0.005772,
+      "type": "tfidf"
+    },
+    {
+      "rank": 10,
+      "feature": "digit_ratio",
+      "importance": 0.00568,
+      "type": "structural"
+    },
+    {
+      "rank": 11,
+      "feature": "login",
+      "importance": 0.005525,
+      "type": "tfidf"
+    },
+    {
+      "rank": 12,
+      "feature": "php",
+      "importance": 0.004285,
+      "type": "tfidf"
+    },
+    {
+      "rank": 13,
+      "feature": "000webhostapp",
+      "importance": 0.003973,
+      "type": "tfidf"
+    },
+    {
+      "rank": 14,
+      "feature": "google",
+      "importance": 0.003314,
+      "type": "tfidf"
+    },
+    {
+      "rank": 15,
+      "feature": "dash_count",
+      "importance": 0.002776,
+      "type": "structural"
+    },
+    {
+      "rank": 16,
+      "feature": "slash_count",
+      "importance": 0.002379,
+      "type": "structural"
+    },
+    {
+      "rank": 17,
+      "feature": "blogspot",
+      "importance": 0.002193,
+      "type": "tfidf"
+    },
+    {
+      "rank": 18,
+      "feature": "wixsite",
+      "importance": 0.002133,
+      "type": "tfidf"
+    },
+    {
+      "rank": 19,
+      "feature": "br",
+      "importance": 0.001804,
+      "type": "tfidf"
+    },
+    {
+      "rank": 20,
+      "feature": "org",
+      "importance": 0.001668,
+      "type": "tfidf"
+    }
+  ],
+  "structural": {
+    "url_length": {
+      "importance": 0.008497,
+      "rank": 4
+    },
+    "dot_count": {
+      "importance": 0.006708,
+      "rank": 6
+    },
+    "slash_count": {
+      "importance": 0.002379,
+      "rank": 16
+    },
+    "dash_count": {
+      "importance": 0.002776,
+      "rank": 15
+    },
+    "at_count": {
+      "importance": 8.8e-05,
+      "rank": 73
+    },
+    "digit_ratio": {
+      "importance": 0.00568,
+      "rank": 10
+    },
+    "entropy": {
+      "importance": 0.008136,
+      "rank": 5
+    },
+    "is_common_tld": {
+      "importance": 0.006207,
+      "rank": 8
+    },
+    "subdomain_level": {
+      "importance": 0.037392,
+      "rank": 3
+    }
+  },
+  "scheme_tokens": {
+    "http:": 0.522652,
+    "https:": 0.339109
+  },
+  "scheme_share": 0.861761,
+  "structural_share": 0.077862
+}
