@@ -16,7 +16,7 @@ Writes machine-readable results and a Markdown report for the thesis
 Usage (run from the repo root):
 
     python benchmark_sampling.py                       # train if needed, evaluate
-    python benchmark_sampling.py --force-retrain       # retrain everything
+    python benchmark_sampling.py --force-retrain       # retrain RF and XGBoost (CatBoost is always loaded)
     python benchmark_sampling.py --sample-rows 20000   # quick smoke test
 
 Outputs (default ``--outdir sampling_results``):
@@ -62,7 +62,7 @@ def parse_args():
     parser.add_argument('--outdir', default='sampling_results',
                         help="Where to store models and results (default: %(default)s)")
     parser.add_argument('--force-retrain', action='store_true',
-                        help="Ignore cached .pkl models and retrain")
+                        help="Ignore cached RF/XGBoost .pkl models and retrain them; CatBoost .pkl files (from Catboost/train_catboost.py) are always loaded")
     parser.add_argument('--sample-rows', type=int, default=0,
                         help="Debug: cap the train pool / test set size (0 = full)")
     parser.add_argument('--latency-samples', type=int, default=500,
@@ -85,7 +85,9 @@ def train_or_load(key, train_df, outdir, force_retrain):
     produced by ``Catboost/train_catboost.py`` (must be trained first).
     """
     path = os.path.join(outdir, f"{key}.pkl")
-    if os.path.exists(path) and not force_retrain:
+    # CatBoost is trained by Catboost/train_catboost.py, never here, so --force-retrain
+    # (which retrains RF and XGBoost) must still load its artifacts.
+    if os.path.exists(path) and (not force_retrain or key.startswith('cb')):
         print(f"  [{DISPLAY[key]}] loading cached {path}")
         obj = joblib.load(path)
         meta = {'reused': True, 'path': path}
