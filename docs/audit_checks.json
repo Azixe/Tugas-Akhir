@@ -1,0 +1,77 @@
+{
+  "overlap": {
+    "test_rows": 90036,
+    "test_phishing": 20888,
+    "test_legitimate": 69148,
+    "tuning_fit": {
+      "rows": 167100,
+      "shared_with_test": 16723,
+      "shared_phishing": 16723,
+      "shared_legitimate": 0
+    },
+    "k_selection_holdout": {
+      "rows": 41776,
+      "shared_with_test": 4165,
+      "shared_phishing": 4165,
+      "shared_legitimate": 0
+    },
+    "either": {
+      "shared_with_test": 20888,
+      "shared_phishing": 20888,
+      "shared_legitimate": 0
+    }
+  },
+  "empty_token": {
+    "rf": {
+      "deployed": {
+        "tp": 5,
+        "fp": 5,
+        "recall": 0.01,
+        "fpr": 0.005,
+        "roc_auc": 0.49455499999999997
+      },
+      "empty_token_kept": {
+        "tp": 3,
+        "fp": 6,
+        "recall": 0.006,
+        "fpr": 0.006,
+        "roc_auc": 0.508826
+      },
+      "changed_decisions": 3
+    },
+    "xgb": {
+      "deployed": {
+        "tp": 153,
+        "fp": 251,
+        "recall": 0.306,
+        "fpr": 0.251,
+        "roc_auc": 0.535652
+      },
+      "empty_token_kept": {
+        "tp": 186,
+        "fp": 312,
+        "recall": 0.372,
+        "fpr": 0.312,
+        "roc_auc": 0.549415
+      },
+      "changed_decisions": 142
+    },
+    "catboost": {
+      "deployed": {
+        "tp": 151,
+        "fp": 343,
+        "recall": 0.302,
+        "fpr": 0.343,
+        "roc_auc": 0.5527090000000001
+      },
+      "empty_token_kept": {
+        "tp": 158,
+        "fp": 344,
+        "recall": 0.316,
+        "fpr": 0.344,
+        "roc_auc": 0.5530590000000001
+      },
+      "changed_decisions": 8
+    }
+  }
+}
