@@ -7,14 +7,14 @@
 
 ## Ringkasan
 
-Mekanisme pertahanan peramban konvensional berbasis daftar hitam (*blacklist*), seperti *Google Safe Browsing*, memiliki keterlambatan deteksi rata-rata 4,5 hari, sedangkan situs *phishing* modern memiliki median masa aktif hanya sekitar 5,46 jam. Sebaliknya, deteksi berbasis *server* eksternal menimbulkan latensi jaringan dan mengharuskan pengiriman riwayat URL pengguna ke pihak ketiga.
+Mekanisme pertahanan *browser* konvensional berbasis *blacklist*, seperti *Google Safe Browsing*, memiliki keterlambatan deteksi rata-rata 4,5 hari, sedangkan situs *phishing* modern memiliki median masa aktif hanya sekitar 5,46 jam. Sebaliknya, deteksi berbasis *server* eksternal menimbulkan latensi jaringan dan mengharuskan pengiriman riwayat URL pengguna ke pihak ketiga.
 
 Repositori ini berisi implementasi **ekstensi Google Chrome mandiri (*standalone*, Manifest V3)** yang menjalankan inferensi *Machine Learning* **100% di sisi klien (*client-side*)** melalui **ONNX Runtime Web (WebAssembly)** tanpa mengirim URL ke *server* mana pun, beserta *pipeline* Python untuk pelatihan, konversi ONNX, *benchmark* kinerja, ablasi fitur, dan evaluasi generalisasi eksternal terhadap tiga model berbasis pohon (**Random Forest**, **XGBoost**, dan **CatBoost**).
 
 **Temuan utama penelitian:**
 - **Kelayakan arsitektur *client-side* terbukti:** ketiga model berukuran `< 2 MB`, merespons dalam rata-rata **0,98–1,23 ms** (*warm start*) di dalam *browser*, menghasilkan prediksi yang **100% identik** dengan *pipeline* Python pada 1.000 URL uji, dan memenuhi batas memori ekstensi.
 - **Kinerja *in-distribution* vs *out-of-distribution* bertolak belakang:** pada *test set* dari *dataset* yang sama (90.036 URL), ketiga model mencapai *recall* **95,70%–98,33%** dengan *False Positive Rate* (FPR) **< 0,14%**. Namun, pada uji eksternal dengan protokol yang dibekukan di muka (1.000 URL *legitimate* Tranco + 500 URL *phishing* PhishTank), nilai ROC-AUC ketiganya turun ke **0,495–0,553** (mendekati tebakan acak).
-- **Penyebabnya terukur (*shortcut learning*):** model memanfaatkan artefak pengumpulan *dataset*—khususnya ketiadaan skema `http://` (`0,00%`) dan dominasi awalan `www.` (`99,80%`) pada kelas *legitimate*—serta ketimpangan sebaran TLD. Pelatihan ulang tanpa pintasan awalan maupun penambahan *n-gram* karakter pada *host* belum menghasilkan model yang memenuhi batas operasional `FPR ≤ 2%` di luar *dataset*.
+- **Penyebabnya terukur (*shortcut learning*):** model memanfaatkan artefak pengumpulan *dataset*—khususnya ketiadaan skema `http://` (`0,00%`) dan dominasi awalan `www.` (`99,80%`) pada kelas *legitimate*—serta ketimpangan sebaran TLD. Pelatihan ulang tanpa *shortcut* awalan maupun penambahan *n-gram* karakter pada *host* belum menghasilkan model yang memenuhi batas operasional `FPR ≤ 2%` di luar *dataset*.
 
 ---
 
@@ -36,7 +36,7 @@ Seluruh berkas model ONNX dan kamus fitur yang di-*deploy* (versi **3.4**, *"mod
 1. Buka Google Chrome dan akses `chrome://extensions/`.
 2. Aktifkan **Developer mode** di pojok kanan atas.
 3. Klik **Load unpacked** di pojok kiri atas, lalu pilih folder `phishingdetectorExt/`.
-4. Ekstensi **"Phishing Detector (RF + XGBoost + CatBoost)"** siap digunakan dari bilah alat peramban.
+4. Ekstensi **"Phishing Detector (RF + XGBoost + CatBoost)"** siap digunakan dari bilah alat *browser*.
 
 ### Fitur Ekstensi
 - **Pemilih Model (*Model Switcher*):** beralih antarmodel (*Random Forest*, *XGBoost*, *CatBoost*) secara langsung dari *popup*; pilihan tersimpan di `chrome.storage.local`.
@@ -141,8 +141,8 @@ Pelatihan pada data penuh menurunkan jumlah *false positive* secara tajam diband
 
 *⭐ = varian yang di-deploy sebagai model dasar pada ekstensi.*
 
-- **Bebas *overfitting* dalam-distribusi:** selisih F1 antara data latih (360.140 URL) dan data uji kurang dari `0,1` poin persentase pada RF serta CatBoost, dan `0,67` poin persentase pada XGBoost ([`sampling_results/overfitting_report.md`](sampling_results/overfitting_report.md)).
-- **Catatan pembagian acak:** `70,05%` URL pada *test set* berada pada *host* yang sudah muncul di data latih (`78,68%` pada tingkat domain dua label), sehingga metrik di atas mengukur generalisasi dalam-distribusi ([`sampling_results/dataset_split_report.md`](sampling_results/dataset_split_report.md)).
+- **Tidak terlihat *overfitting* yang berarti (*in-distribution*):** selisih F1 antara data latih (360.140 URL) dan data uji kurang dari `0,1` poin persentase pada RF serta CatBoost, dan `0,67` poin persentase pada XGBoost ([`sampling_results/overfitting_report.md`](sampling_results/overfitting_report.md)).
+- **Catatan pembagian acak:** `70,05%` URL pada *test set* berada pada *host* yang sudah muncul di data latih (`78,68%` pada tingkat domain dua label), sehingga metrik di atas mengukur kinerja *in-distribution* ([`sampling_results/dataset_split_report.md`](sampling_results/dataset_split_report.md)).
 
 ### 2. Efisiensi Komputasi: PKL vs ONNX & Pengujian di Dalam *Browser*
 
@@ -161,34 +161,34 @@ Pelatihan pada data penuh menurunkan jumlah *false positive* secara tajam diband
 
 **Kinerja langsung di dalam ekstensi Google Chrome** ([`browser_bench/benchmark_browser_report.md`](browser_bench/benchmark_browser_report.md), [`browser_bench/timeseries/combined_20261206.md`](browser_bench/timeseries/combined_20261206.md), [`docs/thesis_figure_sources.md`](docs/thesis_figure_sources.md)):
 
-| Model di Ekstensi | Inisialisasi Sesi (*Cold*) | Respons *Warm* (Rata-rata / p95) | Fitur + Model *Warm* (Rata-rata / p95) | Kesepakatan vs Python (1.000 URL) |
+| Model di Ekstensi | Inisialisasi Sesi (*Cold*) | Respons *Warm* (Rata-rata / p95) | Fitur + Model *Warm* (Rata-rata / p95) | *Parity* dengan Python (1.000 URL) |
 |:---|:---:|:---:|:---:|:---:|
 | **Random Forest** | 123,7 ms | 1,23 ms / 2,3 ms | 0,32 ms / 0,5 ms | **100%** (`maks \|Δp\| ≤ 0,0001 pp`) |
 | **XGBoost** | 251,6 ms | 1,12 ms / 1,6 ms | 0,39 ms / 0,6 ms | **100%** (`maks \|Δp\| = 0,0000 pp`) |
 | **CatBoost** | 137,3 ms | **0,98 ms / 1,5 ms** | **0,27 ms / 0,4 ms** | **100%** (`maks \|Δp\| = 0,0000 pp`) |
 
-- **Memori & CPU dari waktu ke waktu (`monitor_extension.py`, pencuplikan tiap 0,5 detik):** memori *idle* rata-rata `32,5–35,2 MB` (`37,5 MB` pada pembacaan tunggal Chrome Task Manager, target `< 50 MB`), naik ke puncak `98,5–110,6 MB` saat model pertama kali dimuat (`131,5 MB` saat pergantian model di Task Manager, target `< 150 MB`), lalu stabil di `78,7–92,2 MB` dan dilepas kembali `30,5–31,0 detik` setelah pemindaian terakhir ketika Chrome menghentikan *service worker* Manifest V3. CPU melonjak sesaat ke `60–97%` dari satu inti (`≤ ±1 detik`, setara `≤ 8%` kapasitas prosesor 12 *thread*) saat inisialisasi model, dan turun ke `≤ 12,9%` pada pemindaian *warm* berikutnya.
+- **Memori & CPU dari waktu ke waktu (`monitor_extension.py`, dicatat tiap 0,5 detik):** memori *idle* rata-rata `32,5–35,2 MB` (`37,5 MB` pada pembacaan tunggal Chrome Task Manager, target `< 50 MB`), naik ke puncak `98,5–110,6 MB` saat model pertama kali dimuat (`131,5 MB` saat pergantian model di Task Manager, target `< 150 MB`), lalu stabil di `78,7–92,2 MB` dan dilepas kembali `30,5–31,0 detik` setelah pemindaian terakhir ketika Chrome menghentikan *service worker* Manifest V3. CPU melonjak sesaat ke `60–97%` dari satu inti (`≤ ±1 detik`, setara `≤ 8%` kapasitas prosesor 12 *thread*) saat inisialisasi model, dan turun ke `≤ 12,9%` pada pemindaian *warm* berikutnya.
 - **Ukuran paket ekstensi (P-04):** `6,2 MB` terkompresi ZIP (`24,3 MB` di disk, termasuk *binary* WASM ONNX Runtime Web; target `< 30 MB`).
 
-### 3. Kesenjangan Generalisasi, Ablasi Pintasan, dan Uji Eksternal
+### 3. Kesenjangan Generalisasi, Ablasi *Shortcut*, dan Uji Eksternal
 
-Indikasi awal dari uji terbatas pada 25 URL PhishTank aktif + 25 URL *legitimate* ([`realworld_test/realworld_report.md`](realworld_test/realworld_report.md)) diperiksa secara sistematis melalui **protokol uji eksternal yang ditetapkan sebelum pengumpulan data** ([`external_500/PROTOCOL.md`](external_500/PROTOCOL.md)): **1.000 URL *legitimate*** dari 5 pita peringkat Tranco dan **500 URL *phishing*** terverifikasi dari PhishTank yang dibekukan sebelum dinilai ([`external_500/external_report.md`](external_500/external_report.md)).
+Indikasi awal dari uji terbatas pada 25 URL PhishTank aktif + 25 URL *legitimate* ([`realworld_test/realworld_report.md`](realworld_test/realworld_report.md)) diperiksa secara sistematis melalui **protokol uji eksternal yang ditetapkan sebelum pengumpulan data** ([`external_500/PROTOCOL.md`](external_500/PROTOCOL.md)): **1.000 URL *legitimate*** dari 5 rentang peringkat Tranco dan **500 URL *phishing*** terverifikasi dari PhishTank yang dibekukan sebelum dinilai ([`external_500/external_report.md`](external_500/external_report.md)).
 
-Perbandingan model dasar melalui jalur ekstensi pada titik operasi yang sama (**ambang deteksi ekstensi: skor `> 60%`**):
+Perbandingan model dasar melalui jalur ekstensi pada ambang batas yang sama (**ambang deteksi ekstensi: skor `> 60%`**):
 
 | Model Dasar | Recall (*Test Set*) | FPR (*Test Set*) | Recall Eksternal (500 PhishTank)* | FPR Eksternal (1.000 Tranco) | ROC-AUC Eksternal |
 |:---|:---:|:---:|:---:|:---:|:---:|
-| **Random Forest** | 87,41% | 0,0000% | 1,0% – 14,0% | 0,5% | 0,495 |
-| **XGBoost** | 98,02% | 0,1128% | 30,6% – 46,0% | 25,1% | 0,536 |
-| **CatBoost** | 98,22% | 0,0202% | 30,2% – 49,2% | 34,3% | 0,553 |
+| **Random Forest** | 87,41% | 0,0000% | 1,0% / 14,0% | 0,5% | 0,495 |
+| **XGBoost** | 98,02% | 0,1128% | 30,6% / 46,0% | 25,1% | 0,536 |
+| **CatBoost** | 98,22% | 0,0202% | 30,2% / 49,2% | 34,3% | 0,553 |
 
-*\*Rentang recall eksternal menunjukkan varian browser (asumsi peningkatan ke HTTPS) hingga varian string asli sesuai daftar feed.*
+*\*Dua skenario: varian browser (URL http dianggap beralih ke https) / sesuai daftar (string asli dari feed). Keduanya bukan batas bawah dan batas atas.*
 
 Rantai bukti dari analisis diagnostik dan ablasi:
 1. **Bukan masalah pemilihan ambang batas:** analisis *post-hoc* menunjukkan ROC-AUC eksternal hanya `0,495–0,553` dan *recall* tertinggi yang mungkin dicapai pada `FPR ≤ 2%` hanya **2,4%–3,0%** ([`external_posthoc/posthoc_report.md`](external_posthoc/posthoc_report.md)).
-2. **Dua pintasan utama pada *dataset* pelatihan:** `0,00%` URL *legitimate* memakai `http://` (vs `93,79%` *phishing*), dan `99,80%` URL *legitimate* berawalan `www.` (vs `13,04%` *phishing*). Mengganti `https://` menjadi `http://` membalik keputusan Random Forest pada **498 dari 500 domain**, sedangkan ketiadaan `www.` memicu hampir seluruh *false positive* eksternal XGBoost (`44,3%` tanpa `www.` vs `3,4%` dengan `www.`) dan CatBoost (`64,6%` vs `0,0%`).
+2. **Dua *shortcut* utama pada *dataset* pelatihan:** `0,00%` URL *legitimate* memakai `http://` (vs `93,79%` *phishing*), dan `99,80%` URL *legitimate* berawalan `www.` (vs `13,04%` *phishing*). Mengganti `https://` menjadi `http://` membalik keputusan Random Forest pada **498 dari 500 domain**, sedangkan ketiadaan `www.` memicu hampir seluruh *false positive* eksternal XGBoost (`44,3%` tanpa `www.` vs `3,4%` dengan `www.`) dan CatBoost (`64,6%` vs `0,0%`).
 3. **Ablasi 7 konfigurasi fitur:** menghapus skema dan `www.` dari *string* URL sebelum pelatihan menurunkan *recall* *test set* menjadi `31,72%` (RF), `84,06%` (XGBoost), dan `75,47%` (CatBoost) ([`ablation_results/ablation_report.md`](ablation_results/ablation_report.md)). Pada daftar eksternal, *recall* XGBoost tanpa skema dan `www.` naik menjadi `56,8%` (uji McNemar `p < 0,000001`), tetapi FPR-nya masih `18,0%` (`11,5%` pada CatBoost), dan kandidat Random Forest tanpa skema dan `www.` memang lolos syarat FPR tetapi *recall*-nya hanya naik `0,4` poin (`p = 0,6875`), sehingga tidak ada kandidat yang lolos aturan penerapan protokol (`FPR terdeteksi ≤ 2%`, `FPR diblokir ≤ 1%`, dan kenaikan *recall* `≥ 10 pp`).
-4. **Pintasan tersisa & *n-gram* karakter:** setelah skema dan `www.` dihapus, ketimpangan TLD pada data latih (`76,8%` *legitimate* berakhiran `.com` vs `48,8%` *phishing*) masih mendorong FPR tinggi pada domain non-`.com` ([`external_posthoc/posthoc_report.md`](external_posthoc/posthoc_report.md)). Penambahan TF-IDF *n-gram* karakter (3–5 karakter) pada *host* juga tidak mengatasi masalah ini dan justru mempelajari ulang pintasan `www.` ketika awalan dipertahankan ([`ablation_char_results/external_exploratory.md`](ablation_char_results/external_exploratory.md)).
+4. ***Shortcut* yang tersisa & *n-gram* karakter:** setelah skema dan `www.` dihapus, ketimpangan TLD pada data latih (`76,8%` *legitimate* berakhiran `.com` vs `48,8%` *phishing*) masih mendorong FPR tinggi pada domain non-`.com` ([`external_posthoc/posthoc_report.md`](external_posthoc/posthoc_report.md)). Penambahan TF-IDF *n-gram* karakter (3–5 karakter) pada *host* juga tidak mengatasi masalah ini dan justru mempelajari ulang *shortcut* `www.` ketika awalan dipertahankan ([`ablation_char_results/external_exploratory.md`](ablation_char_results/external_exploratory.md)).
 
 ---
 
@@ -202,7 +202,7 @@ Tugas Akhir/
 ├── phishingdetectorExt/             # Paket Chrome Extension (Manifest V3, v3.4)
 │   ├── manifest.json                # Konfigurasi MV3, permissions & CSP WebAssembly
 │   ├── background.js                # Service worker: sesi ONNX, intersepsi navigasi, message API
-│   ├── utils.js                     # Ekstraksi fitur leksikal & praproses PCA di JavaScript
+│   ├── utils.js                     # Ekstraksi fitur leksikal & pra-pemrosesan PCA di JavaScript
 │   ├── popup.html / popup.js        # Antarmuka pemindaian manual, pemilih model & whitelist
 │   ├── content.js                   # Banner peringatan & modal rincian (skor 60%–80%)
 │   ├── blocked.html / blocked.js    # Halaman blokir (> 80%) dengan session bypass satu kali
@@ -231,12 +231,14 @@ Tugas Akhir/
 │
 ├── analyze_dataset_split.py         # Analisis tumpang tindih host & distribusi awalan per kelas
 ├── analyze_feature_importance.py    # Peringkat bobot fitur RF (MDI) dan XGBoost
+├── analyze_catboost_importance.py   # Peringkat bobot fitur CatBoost (PredictionValuesChange)
 ├── analyze_thresholds.py            # Sensitivitas ambang batas keputusan operasional (0,6–0,9)
 ├── analyze_vocab_size.py            # Pengaruh ukuran kosakata TF-IDF (500–5.000 token) pada RF
 ├── analyze_overfitting.py           # Pemeriksaan kinerja & kurva log-loss data latih vs data uji
 ├── run_realworld_test.py            # Validasi awal pada 25 URL PhishTank + 25 URL legitimate
 ├── explore_char_external.py         # Penilaian eksploratif lengan n-gram karakter pada daftar eksternal
-├── analyze_external_posthoc.py      # Analisis post-hoc: ROC-AUC, selang kepercayaan, TLD & titik operasi
+├── analyze_external_posthoc.py      # Analisis post-hoc: ROC-AUC, selang kepercayaan, TLD & ambang batas
+├── analyze_audit_checks.py          # Irisan data tuning awal dengan test set & sensitivitas token kosong
 ├── make_thesis_figures.py           # Pembangkit grafik laporan ke docs/figures/
 │
 ├── sampling_results/                # Laporan JSON/MD studi sampling, latensi, memori, bobot, overfitting
@@ -316,6 +318,6 @@ python analyze_external_posthoc.py
 python make_thesis_figures.py
 ```
 
-Untuk pengujian langsung di peramban Chrome:
+Untuk pengujian langsung di *browser* Chrome:
 - **Latensi & Paritas (P-01):** buka `chrome-extension://<ID_EKSTENSI>/bench.html`, unduh berkas JSON hasilnya, lalu jalankan `python benchmark_browser.py --json <berkas_hasil.json>`.
 - **Memori & CPU dari Waktu ke Waktu (P-02 / P-03):** lihat prosedur manual di [`browser_bench/GUIDE_P-02_P-03.md`](browser_bench/GUIDE_P-02_P-03.md) atau rekam proses ekstensi secara otomatis dengan `python monitor_extension.py --list` lalu `python monitor_extension.py --model rf --pid <PID>`.

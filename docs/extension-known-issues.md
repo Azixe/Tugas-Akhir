@@ -61,9 +61,21 @@ without that entry, so it mainly lets any site detect the extension and frame
 removing the entry needs a manual re-test of the redirect to `blocked.html`,
 `bench.html` and the popup; not done yet.
 
+## 8. A server redirect from a safe-looking URL is not scored again
+
+`onCompleted` scores the final URL only when the first URL left a pending
+warning (60–80% band). If the first URL scored 60% or lower (a link shortener,
+for example) and the server then redirects (HTTP 3xx) to another address, the
+final URL is never scored. Redirects made by the page itself (JavaScript, meta
+refresh) start a new navigation and are scanned. Confirmed on 2026-12-23 with a
+stubbed-Chrome test: first URL 10%, final URL 98%, no block page. A fix would
+remember the last scanned URL per tab and score the final URL whenever it
+differs. The offline results are not affected (they score frozen URL lists); in
+the external phishing sample, 4 of 500 URLs redirect to another address.
+
 ## Verification
 
 - `node --test tests/extension_navigation.test.mjs` (9 tests, stubbed Chrome)
 - Python feature parity: `pytest tests/test_features_parity.py` (passes, 12 tests)
-- Manual Chrome checks (pending): blocked-page buttons, warning banner,
-  model switcher, popup SAFE-confidence display.
+- Manual Chrome checks: 13 black-box cases passed on Chrome 157 (2026-11-15), see
+  `browser_bench/manual_findings.md`.
